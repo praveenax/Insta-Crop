@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="accent" x1="36" y1="36" x2="220" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="50%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded square frame with ~12% margin baked in -->
+  <rect x="32" y="32" width="192" height="192" rx="40" stroke="url(#accent)" stroke-width="14"/>
+
+  <!-- Subtle rule-of-thirds crop grid -->
+  <line x1="96" y1="54" x2="96" y2="202" stroke="url(#accent)" stroke-width="4" stroke-opacity="0.35"/>
+  <line x1="160" y1="54" x2="160" y2="202" stroke="url(#accent)" stroke-width="4" stroke-opacity="0.35"/>
+  <line x1="54" y1="96" x2="202" y2="96" stroke="url(#accent)" stroke-width="4" stroke-opacity="0.35"/>
+  <line x1="54" y1="160" x2="202" y2="160" stroke="url(#accent)" stroke-width="4" stroke-opacity="0.35"/>
+
+  <!-- Highlighted crop corner brackets -->
+  <path d="M74 108V74H108" stroke="url(#accent)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M182 148V182H148" stroke="url(#accent)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Minimal mountain peak & sun mark inside crop -->
+  <path d="M84 166L114 126L136 150L150 134L172 166H84Z" fill="url(#accent)" fill-opacity="0.9"/>
+  <circle cx="154" cy="98" r="11" fill="#F59E0B"/>
+</svg>
