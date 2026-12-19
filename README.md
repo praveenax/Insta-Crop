@@ -22,20 +22,26 @@ One wide photo in → **4 distinct `1:1` Instagram crops + annotated overview + 
 | ![Plane and Pinnacle](assets/demo/03_plane_and_pinnacle.jpg) | ![Spire Diagonal Geometry](assets/demo/04_spire_diagonal_geometry.jpg) |
 | *"Passing right over timeless stone on its way somewhere new. ✈️"* | *"Clean lines against restless clouds."* |
 
-## What It Does
+## Included Skills
 
+### 1. `insta-crop` — Smart Composition & Captions
 1. Builds a 0.1-increment **coordinate-grid preview** for accurate framing.
 2. Selects **3–5 diverse compositions** while removing edge distractions (twigs, wires, towers, table edges, vignettes).
 3. Cuts exact aspect-ratio crops (`1:1` default; also supports `4:5`, `9:16`, `16:9`, etc.) at full source resolution.
 4. Generates an **annotated `overview.jpg`** showing numbered crop boxes on the original image.
 5. Writes a **custom Instagram caption and 8–12 relevant hashtags** for each crop.
 
+### 2. `insta-enhance` — Lightroom-Style Auto-Enhance
+Applies natural dehaze, highlight recovery, S-curve contrast, selective HSL color grading, clarity, sharpening, and subtle vignette with a **side-by-side `BEFORE | AFTER` preview**.
+- Presets: `auto`, `wildlife`, `landscape`, `portrait`, `urban`, `bw`
+- Adjustable `--strength` (`0.0–1.5`)
+
 ## Prerequisites
 
 - **Python 3.9+**
-- **Pillow**:
+- **Pillow** (and **NumPy** for `insta-enhance`):
   ```bash
-  pip install Pillow
+  pip install Pillow numpy
   ```
 
 ## Installation
