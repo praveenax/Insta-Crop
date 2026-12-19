@@ -3,6 +3,8 @@
   "displayName": "Insta Crop",
   "description": "Finds diverse, Instagram-worthy crops inside wide DSLR and high-resolution photos, exports full-resolution images with an annotated overview, and writes tailored captions and hashtags for each crop.",
   "version": "1.0.0",
+  "author": "praveenax",
+  "repository": "https://github.com/praveenax/Insta-Crop",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Find the best 1:1 Instagram crops in this photo with captions and hashtags",
