@@ -1,6 +1,26 @@
+<p align="center">
+  <img src="assets/logo.svg" width="96" height="96" alt="Insta Crop Logo" />
+</p>
+
 # Insta Crop
 
 An **Antigravity Plugin** (and portable Agent Skill) that analyzes wide DSLR or high-resolution photos, extracts diverse Instagram-worthy crops, saves an annotated overview image, and generates tailored captions and hashtags for each crop.
+
+## Example Output
+
+One wide photo in → **4 distinct `1:1` Instagram crops + annotated overview + captions & hashtags** out:
+
+![Annotated crop overview](assets/demo/overview.jpg)
+
+| #1 Trinity in the Sky (`1333×1333` • 9.6) | #2 Bird & Cross Minimal (`700×700` • 9.3) |
+| :---: | :---: |
+| ![Trinity in the Sky](assets/demo/01_trinity_in_the_sky.jpg) | ![Bird and Cross Minimal](assets/demo/02_bird_and_cross_minimal.jpg) |
+| *"Three ways to chase the sky — wings, engines, and stone. ✈️🦅⛪"* | *"Caught mid-glide right beside the highest point in sight. 🦅☁️"* |
+
+| #3 Plane & Pinnacle (`760×760` • 9.1) | #4 Spire Diagonal Geometry (`960×960` • 8.6) |
+| :---: | :---: |
+| ![Plane and Pinnacle](assets/demo/03_plane_and_pinnacle.jpg) | ![Spire Diagonal Geometry](assets/demo/04_spire_diagonal_geometry.jpg) |
+| *"Passing right over timeless stone on its way somewhere new. ✈️"* | *"Clean lines against restless clouds."* |
 
 ## What It Does
 
@@ -29,7 +49,11 @@ Clone or copy this entire folder into your Antigravity plugins directory:
 Then open **Plugins** in Antigravity to verify or enable **Insta Crop**.
 
 ### Option 2: Install as a Standalone Skill (cross-agent compatible)
-Copy just the `skills/insta-crop/` folder into your agent's skills directory (for example, `.agents/skills/insta-crop/` or `~/.gemini/config/skills/insta-crop/`).
+Copy just the `skills/insta-crop/` folder into your agent's skills directory:
+
+- **Antigravity:** `.agents/skills/insta-crop/` or `~/.gemini/config/skills/insta-crop/`
+- **Claude Code:** `.claude/skills/insta-crop/`
+- **Cursor:** `.cursor/skills/insta-crop/`
 
 ## Example Prompts
 
@@ -39,4 +63,4 @@ Copy just the `skills/insta-crop/` folder into your agent's skills directory (fo
 
 ## License
 
-MIT
+[MIT](LICENSE)
