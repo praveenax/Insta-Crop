@@ -3,22 +3,31 @@ name: insta-crop
 description: >-
   Analyzes photos (portraits, groups, pets, food, products, architecture,
   documents, screenshots, and landscapes) and extracts diverse, platform-ready
-  crops with configurable goals (platform, aspect ratio, subject priority, and
-  crop count). Uses sensible defaults such as 4:5 for feed portraits, 1:1 for
-  flexible feed posts, and 9:16 for Stories. Uses a coordinate-grid preview for
-  accurate framing, exports full-resolution crops with an annotated overview
-  image, and writes tailored captions/copy and tags for the target platform.
+  crops with configurable goals (platform, aspect ratio, subject priority,
+  crop count, and optional captions). Uses sensible defaults such as 4:5 for
+  feed portraits, 1:1 for flexible feed posts, and 9:16 for Stories. Uses a
+  coordinate-grid preview for accurate framing and exports non-destructive
+  crops (configurable format, quality, filename, output folder, and metadata)
+  with an annotated overview image.
 ---
 
 # Insta Crop
 
-Find and export the best compositions hidden inside a large DSLR or high-resolution photo, tailored to a configurable publishing goal (platform, aspect ratio, subject priority, and crop count) with platform-ready captions and tags.
+Find and export the best compositions hidden inside a large DSLR or high-resolution photo, tailored to a configurable publishing goal (platform, aspect ratio, subject priority, crop count, and optional captions).
 
 ## Prerequisites
 
 - Python 3.9+ with **Pillow** installed (`pip install Pillow`).
 
 Resolve the helper script path relative to this `SKILL.md` file: `./scripts/insta_crop.py`.
+
+## Edit Modes & Scope
+
+Distinguish **cropping** from other image edits and state scope clearly to the user:
+
+- **Cropping only (`insta_crop.py`)**: Extracts exact aspect-ratio regions, writes an annotated `overview.jpg`, and keeps the original source file untouched by default. **It does not perform retouching, color correction, straightening/rotation, or background removal.**
+- **Color / tone enhancement (`insta-enhance`)**: If the user wants dehaze, highlight recovery, contrast, color grading, or sharpening, use the companion `insta-enhance` skill separately.
+- **Unsupported edits**: If the user asks for blemish/object retouching, horizon straightening, or background removal, state clearly that `insta_crop.py` only crops and does not perform those edits.
 
 ## Goal Configuration
 
@@ -32,6 +41,13 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
   - Also supports `16:9`, `3:2`, `2:3`, or per-crop `"ratio"` overrides in `crops.json`.
 - **Subject Priority** (default: strongest natural focal point & depth layers): e.g., people/faces, wildlife, architecture/geometry, product detail, landscape atmosphere, or leaving negative space for text overlays.
 - **Crop Count** (default: up to `3–5`, quality-gated): Exact number when specified, or only as many genuinely distinct, strong compositions as the photo supports (often just `1–2` for single-subject portraits, products, documents, or screenshots; up to `3–5` for rich wide scenes). Never pad with weak or redundant crops.
+- **Captions & Tags** (default: **optional**): Include tailored captions and hashtags/tags when the user asks for them or is preparing a social post; **skip them** when the user only wants image crops (or for documents, screenshots, and raw assets).
+- **Output Options** (non-destructive by default — original file is never modified):
+  - **Format** (`--format`): `jpg` (default), `png`, or `webp`
+  - **Quality** (`--quality`): `1–100` for JPEG/WEBP (default: `95`)
+  - **Filename** (`--filename-template` or per-entry `"filename"` in `crops.json`): default `{index:02d}_{name}` (supports `{index}`, `{name}`, `{ratio}`, `{stem}`)
+  - **Output folder** (`--out-dir`): custom directory, or defaults to `<image_dir>/<image_stem>_crops`
+  - **Metadata** (`--metadata`): `strip` (default, removes EXIF/ICC for clean sharing after applying orientation) or `preserve` (keeps source EXIF/ICC)
 
 ## Workflow
 
@@ -60,12 +76,12 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    - **Explain the trade-offs** for each candidate (e.g., wider context vs. tighter subject impact, foreground elements like rails/posts kept as environmental context vs. removed as clutter, breathing room vs. tight zoom, resolution/pixel budget, or overlay space vs. subject scale). Flag any crowded-scene compromises (clipped bystanders, awkward edge cuts, or cramped margins).
    - Select **the strongest set** (whether 1, 2, or up to the target crop count) to export. If the user asked to review candidates first or the choices involve a clear creative fork, let them confirm before exporting; otherwise proceed to export the strongest set.
 
-4. **Export exact full-resolution crops & overview**
-   Write a JSON array of normalized `[0.0–1.0]` boxes for the selected strongest set (`x`, `y` = top-left, `w`, `h` = size, plus optional per-entry `"ratio"`; the script automatically enforces the exact target aspect ratio centered on each box and clamps to image bounds) and run:
+4. **Export exact full-resolution crops & overview (non-destructive)**
+   Write a JSON array of normalized `[0.0–1.0]` boxes for the selected strongest set (`x`, `y` = top-left, `w`, `h` = size, plus optional per-entry `"ratio"` and `"filename"`; the script automatically enforces the exact target aspect ratio centered on each box and clamps to image bounds without modifying the original file) and run:
    ```bash
-   python "<SKILL_DIR>/scripts/insta_crop.py" crop "<INPUT_IMAGE>" --ratio 4:5 --out-dir "<OUT_DIR>" --spec-file "<OUT_DIR>/crops.json"
+   python "<SKILL_DIR>/scripts/insta_crop.py" crop "<INPUT_IMAGE>" --ratio 4:5 --out-dir "<OUT_DIR>" --format jpg --quality 95 --metadata strip --spec-file "<OUT_DIR>/crops.json"
    ```
-   *(Replace `4:5` with the active target aspect ratio, e.g. `1:1` or `9:16`.)*
+   *(Replace `4:5` with the active target aspect ratio, e.g. `1:1` or `9:16`, and adjust `--format`, `--quality`, `--filename-template`, `--out-dir`, or `--metadata` as requested.)*
    Example `crops.json`:
    ```json
    [
@@ -86,14 +102,13 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    - **Resolution & platform fit**: Compare `ORIGINAL_SIZE` (from step 1) and each crop's `crop_size` / `saved_size` against the target platform's recommended dimensions (e.g., `>= 1080px` short side for Instagram feeds, `1080×1920` for Stories/Reels).
    - **Honest sharpness reporting**: Do **not** describe a crop as "sharp" unless you have actually inspected that exported crop at useful magnification (viewing the exported crop itself, not just `grid_preview.jpg` or `overview.jpg`).
 
-6. **Present the results (with platform-tailored captions & tags)**
-   Share clickable links to `overview.jpg` and each exported crop. Summarize the goal parameters used, the **source image dimensions**, and any crowded-scene trade-offs behind the final set. For **each** crop, include:
+6. **Present the results (with optional captions & tags)**
+   Share clickable links to `overview.jpg` and each exported crop. Summarize the goal parameters used, the **source image dimensions**, output settings (format, quality, metadata handling, output folder), and any crowded-scene trade-offs behind the final set. For **each** crop, include:
    - **Crop dimensions**, aspect ratio, **whether it meets the requested platform's size requirements** (flagging any undersized crops), aesthetic score, and why the framing works for the target platform and subject priority.
    - Only comment on sharpness/detail if verified on the exported crop at useful magnification.
-   - A tailored **caption / post copy** matching that specific crop's mood, subject, and target platform (avoid generic clichés; keep it natural and post-ready).
-   - A concise, relevant set of **hashtags or tags** (8–12 tags for Instagram/social, or platform-appropriate tags/keywords).
+   - **Optional (when requested or preparing a social post)**: A tailored **caption / post copy** matching that specific crop's mood, subject, and target platform, plus a concise set of **hashtags or tags** (8–12 tags for Instagram/social, or platform-appropriate tags/keywords). Skip captions/tags if the user only asked for image crops.
 
-   Offer to nudge/adjust any crop, export an omitted candidate, or change the platform, aspect ratio (`4:5` feed portrait, `1:1` flexible feed, `9:16` Story), subject priority, or crop count.
+   Offer to nudge/adjust any crop, export an omitted candidate, change output options (format, quality, filenames, metadata), or adjust the platform, aspect ratio (`4:5` feed portrait, `1:1` flexible feed, `9:16` Story), subject priority, or crop count.
 
 ## Subject-Specific Framing Rules
 

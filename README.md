@@ -28,8 +28,8 @@ One wide photo in → **4 distinct `1:1` Instagram crops + annotated overview + 
 1. Configures the **goal** from your prompt (platform, aspect ratio, subject priority, and crop count) — using sensible defaults (`4:5` for feed portraits, `1:1` for flexible feed posts, `9:16` for Stories, and `3–5` crops on Instagram) when unspecified.
 2. Builds a 0.1-increment **coordinate-grid preview** for accurate framing.
 3. Proposes meaningfully different compositions with trade-offs (1–2 for focused shots, up to 3–5 for rich scenes—never padding weak crops) while applying subject-specific framing rules and removing edge distractions.
-4. Exports the strongest set at exact aspect ratios and full source resolution, plus an **annotated `overview.jpg`** showing numbered crop boxes on the original image.
-5. Writes a **platform-tailored caption and relevant hashtags** for each crop.
+4. Exports the strongest set non-destructively (keeping the original untouched, with configurable format, quality, filename template, output folder, and EXIF/ICC metadata handling) plus an **annotated `overview.jpg`**.
+5. Optionally writes a **platform-tailored caption and relevant hashtags** when preparing social posts (skipped when you only want image crops).
 
 ### 2. `insta-enhance` — Lightroom-Style Auto-Enhance
 Applies natural dehaze, highlight recovery, S-curve contrast, selective HSL color grading, clarity, sharpening, and subtle vignette with a **side-by-side `BEFORE | AFTER` preview**.

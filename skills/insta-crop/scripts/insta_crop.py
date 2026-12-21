@@ -25,12 +25,36 @@ PALETTE = [
 ]
 
 
-def load_image(path: Path) -> Image.Image:
-    im = Image.open(path)
-    im = ImageOps.exif_transpose(im)
+FORMAT_MAP = {
+    "jpg": ("JPEG", "jpg"),
+    "jpeg": ("JPEG", "jpg"),
+    "png": ("PNG", "png"),
+    "webp": ("WEBP", "webp"),
+}
+
+
+def load_image(path: Path, preserve_metadata: bool = False) -> Image.Image | tuple[Image.Image, dict]:
+    raw = Image.open(path)
+    meta: dict = {}
+    if preserve_metadata:
+        exif = raw.getexif()
+        if exif:
+            # Reset Orientation tag since exif_transpose applies rotation to pixels.
+            exif[0x0112] = 1
+            meta["exif"] = exif.tobytes()
+        icc = raw.info.get("icc_profile")
+        if icc:
+            meta["icc_profile"] = icc
+
+    im = ImageOps.exif_transpose(raw)
     if im.mode != "RGB":
         im = im.convert("RGB")
-    return im
+    return (im, meta) if preserve_metadata else im
+
+
+def sanitize_filename(name: str) -> str:
+    cleaned = name.strip().replace("\\", "_").replace("/", "_").replace("..", "_")
+    return cleaned or "crop"
 
 
 def get_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -150,8 +174,16 @@ def compute_exact_box(
 
 def cmd_crop(args: argparse.Namespace) -> None:
     src = Path(args.image)
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else src.parent / f"{src.stem}_crops"
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    fmt_key = args.format.lower()
+    if fmt_key not in FORMAT_MAP:
+        raise ValueError(f"Unsupported format '{args.format}'. Choose from: jpg, png, webp.")
+    pil_fmt, ext = FORMAT_MAP[fmt_key]
+
+    if not (1 <= args.quality <= 100):
+        raise ValueError(f"Quality must be between 1 and 100 (got {args.quality}).")
 
     if args.spec_file:
         spec_text = Path(args.spec_file).read_text(encoding="utf-8")
@@ -165,7 +197,10 @@ def cmd_crop(args: argparse.Namespace) -> None:
         raise ValueError("Crop spec must be a non-empty JSON array.")
 
     default_ratio = args.ratio
-    im = load_image(src)
+    preserve_meta = args.metadata == "preserve"
+    im, meta = load_image(src, preserve_metadata=True)
+    if not preserve_meta:
+        meta = {}
     img_w, img_h = im.size
 
     overview = im.copy()
@@ -174,9 +209,16 @@ def cmd_crop(args: argparse.Namespace) -> None:
     font_size = max(22, round(min(img_w, img_h) * 0.028))
     font = get_font(font_size)
 
+    save_kwargs: dict = {}
+    if pil_fmt == "JPEG":
+        save_kwargs = {"quality": args.quality, "subsampling": 0}
+    elif pil_fmt == "WEBP":
+        save_kwargs = {"quality": args.quality}
+    save_kwargs.update(meta)
+
     results = []
     for idx, entry in enumerate(crops, start=1):
-        name = str(entry.get("name", f"crop_{idx}")).strip().replace(" ", "_")
+        name = sanitize_filename(str(entry.get("name", f"crop_{idx}")).replace(" ", "_"))
         ratio_str = str(entry.get("ratio", default_ratio))
         target_ratio = parse_ratio(ratio_str)
         box = compute_exact_box(
@@ -201,8 +243,20 @@ def cmd_crop(args: argparse.Namespace) -> None:
                 new_w = round(new_h * target_ratio)
             crop_im = crop_im.resize((new_w, new_h), Image.Resampling.LANCZOS)
 
-        out_path = out_dir / f"{idx:02d}_{name}.jpg"
-        crop_im.save(out_path, "JPEG", quality=95, subsampling=0)
+        custom_fn = entry.get("filename")
+        if custom_fn:
+            base_name = sanitize_filename(Path(str(custom_fn)).stem)
+        else:
+            base_name = sanitize_filename(
+                args.filename_template.format(
+                    index=idx,
+                    name=name,
+                    ratio=ratio_str.replace(":", "x"),
+                    stem=sanitize_filename(src.stem),
+                )
+            )
+        out_path = out_dir / f"{base_name}.{ext}"
+        crop_im.save(out_path, pil_fmt, **save_kwargs)
 
         color = PALETTE[(idx - 1) % len(PALETTE)]
         draw.rectangle([left, top, right, bottom], outline=color, width=stroke)
@@ -222,6 +276,9 @@ def cmd_crop(args: argparse.Namespace) -> None:
             "index": idx,
             "name": name,
             "ratio": ratio_str,
+            "format": ext,
+            "quality": args.quality if pil_fmt in ("JPEG", "WEBP") else None,
+            "metadata": args.metadata,
             "box_px": [left, top, right, bottom],
             "crop_size": [cw, ch],
             "saved_size": list(crop_im.size),
@@ -251,9 +308,36 @@ def main() -> None:
     p_crop = sub.add_parser("crop", help="Export crops and overview from JSON spec.")
     p_crop.add_argument("image", help="Path to source image.")
     p_crop.add_argument("--ratio", default="1:1", help="Default aspect ratio (e.g. 1:1, 4:5).")
-    p_crop.add_argument("--out-dir", required=True, help="Directory for output JPGs.")
+    p_crop.add_argument(
+        "--out-dir",
+        default=None,
+        help="Directory for output files (default: <image_dir>/<image_stem>_crops). Keeps original untouched.",
+    )
     p_crop.add_argument("--spec", help="Inline JSON array of crop entries.")
     p_crop.add_argument("--spec-file", help="Path to JSON file containing crop entries.")
+    p_crop.add_argument(
+        "--format",
+        default="jpg",
+        choices=["jpg", "jpeg", "png", "webp"],
+        help="Output image format (default: jpg).",
+    )
+    p_crop.add_argument(
+        "--quality",
+        type=int,
+        default=95,
+        help="Output quality 1-100 for JPEG/WEBP (default: 95).",
+    )
+    p_crop.add_argument(
+        "--filename-template",
+        default="{index:02d}_{name}",
+        help="Filename template without extension (supports {index}, {name}, {ratio}, {stem}).",
+    )
+    p_crop.add_argument(
+        "--metadata",
+        default="strip",
+        choices=["strip", "preserve"],
+        help="Metadata handling: 'strip' removes EXIF/ICC (default), 'preserve' keeps source EXIF/ICC.",
+    )
     p_crop.add_argument(
         "--resize-ig",
         type=int,
