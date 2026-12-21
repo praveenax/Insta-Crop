@@ -36,9 +36,9 @@ Applies natural dehaze, highlight recovery, S-curve contrast, selective HSL colo
 - Presets: `auto`, `wildlife`, `landscape`, `portrait`, `urban`, `bw`
 - Adjustable `--strength` (`0.0–1.5`)
 
-### 3. `insta-design` — Editorial & Poster Design
-Turns any photo into a **1080×1080** (`1:1`) or **1080×1350** (`4:5`) graphic-design post with curated typography, auto-extracted accent colors, and subtle paper grain.
-- Styles: `zine` (default), `cover` (behind-subject typography), `swiss`, `japanese`, `bauhaus`, `editorial`
+### 3. `insta-design` — Editorial & Poster Design (10 Styles + Design Pack)
+Turns any photo into a **1080×1080** (`1:1`), **1080×1350** (`4:5`), or **1080×1920** (`9:16` Story-safe) graphic-design post with curated Google Fonts (`Bebas Neue`, `Playfair Display`, `Syne`, `Inter`, `EB Garamond`, `JetBrains Mono`), accent modes (`auto`, `vibrant`, `muted`, `monochrome`), and `--pack` mode to export 5 variations at once.
+- Styles: `zine` (default), `cover` (behind-subject typography), `kinetic`, `luxury`, `retro`, `gradient`, `swiss`, `japanese`, `bauhaus`, `editorial`
 
 ### 4. `insta-touchup` — Background Motion Blur (`0–5`)
 Adds directional panning motion blur (`--level 0` to `5`) to the background while keeping your main subject sharp, with a side-by-side `BEFORE | AFTER` preview.

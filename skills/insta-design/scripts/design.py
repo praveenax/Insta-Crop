@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Graphic design poster & editorial layout generator for the insta-design skill.
 
-Styles:
+Styles (10):
+  zine       (Default) Dark 35mm indie street zine with monospace metadata & pill tag
+  cover      Depth-layered magazine cover with oversized display type behind subject
+  kinetic    Bold oversized overlapping display typography over full-bleed photo
+  luxury     Minimalist luxury editorial with thin tracked serif & generous mat
+  retro      Analog 35mm film frame with grain & classic amber date stamp
+  gradient   Full-bleed photo with smooth bottom-third gradient scrim & clean type
   swiss      International Typographic Style (asymmetric grid, bold sans, hairline rules)
   japanese   Washi-paper minimalist gallery poster with vermilion hanko stamp seal
-  bauhaus    Constructivist geometric accents (circle/bar blocks + clean typography)
-  editorial  Kinfolk / Cereal museum mat with refined serif typography
-  zine       Dark indie 35mm / brutalist street zine layout with monospace metadata
+  bauhaus    Constructivist geometric accents (ochre/cobalt/red blocks + bold sans)
+  editorial  Kinfolk / Cereal museum mat with centered serif typography
 """
 
 from __future__ import annotations
@@ -19,14 +24,53 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-
-def load_image(path: Path) -> Image.Image:
-    im = Image.open(path)
-    im = ImageOps.exif_transpose(im)
-    if im.mode != "RGB":
-        im = im.convert("RGB")
-    return im
-
+NAMED_GOOGLE_FONTS: dict[str, tuple[str, str, int | None]] = {
+    "inter": (
+        "Inter-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+        None,
+    ),
+    "bebas": (
+        "BebasNeue-Regular.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf",
+        None,
+    ),
+    "bebas neue": (
+        "BebasNeue-Regular.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf",
+        None,
+    ),
+    "space grotesk": (
+        "SpaceGrotesk-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf",
+        700,
+    ),
+    "playfair": (
+        "PlayfairDisplay-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
+        600,
+    ),
+    "playfair display": (
+        "PlayfairDisplay-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
+        600,
+    ),
+    "syne": (
+        "Syne-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/syne/Syne%5Bwght%5D.ttf",
+        700,
+    ),
+    "eb garamond": (
+        "EBGaramond-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf",
+        400,
+    ),
+    "jetbrains mono": (
+        "JetBrainsMono-Variable.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+        400,
+    ),
+}
 
 GOOGLE_FONT_FALLBACKS: dict[str, tuple[str, str, int | None]] = {
     "sans_bold": (
@@ -38,6 +82,11 @@ GOOGLE_FONT_FALLBACKS: dict[str, tuple[str, str, int | None]] = {
         "Inter-Variable.ttf",
         "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
         400,
+    ),
+    "display": (
+        "BebasNeue-Regular.ttf",
+        "https://github.com/google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf",
+        None,
     ),
     "serif_bold": (
         "EBGaramond-Variable.ttf",
@@ -67,18 +116,22 @@ GOOGLE_FONT_FALLBACKS: dict[str, tuple[str, str, int | None]] = {
 }
 
 
-def _download_google_font(kind: str) -> Path | None:
-    entry = GOOGLE_FONT_FALLBACKS.get(kind)
-    if not entry:
-        return None
-    filename, url, _ = entry
+def load_image(path: Path) -> Image.Image:
+    im = Image.open(path)
+    im = ImageOps.exif_transpose(im)
+    if im.mode != "RGB":
+        im = im.convert("RGB")
+    return im
+
+
+def _fetch_cached_font(filename: str, url: str) -> Path | None:
     cache_dir = Path.home() / ".cache" / "insta-design" / "fonts"
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / filename
     if target.exists() and target.stat().st_size > 0:
         return target
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "insta-design/1.2"})
+        req = urllib.request.Request(url, headers={"User-Agent": "insta-design/1.4"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = resp.read()
         target.write_bytes(data)
@@ -87,8 +140,60 @@ def _download_google_font(kind: str) -> Path | None:
         return None
 
 
-def pick_font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def _apply_weight_axis(font: ImageFont.FreeTypeFont, weight: int | None) -> None:
+    if weight is None or not hasattr(font, "set_variation_by_axes"):
+        return
+    try:
+        axes = font.get_variation_axes()
+        vals = [
+            weight if a.get("name", b"") in (b"Weight", "Weight") else a.get("default", 0)
+            for a in axes
+        ]
+        if vals:
+            font.set_variation_by_axes(vals)
+    except Exception:
+        pass
+
+
+def pick_named_font(name_or_path: str, size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont | None:
+    if not name_or_path:
+        return None
+    p = Path(name_or_path)
+    if p.exists():
+        try:
+            return ImageFont.truetype(str(p), size)
+        except OSError:
+            pass
+    key = name_or_path.strip().lower()
+    if key in NAMED_GOOGLE_FONTS:
+        fname, url, default_w = NAMED_GOOGLE_FONTS[key]
+        cached = _fetch_cached_font(fname, url)
+        if cached is not None:
+            try:
+                f = ImageFont.truetype(str(cached), size)
+                _apply_weight_axis(f, 700 if bold and default_w is not None else default_w)
+                return f
+            except OSError:
+                pass
+    return None
+
+
+def pick_font(
+    kind: str,
+    size: int,
+    override: str = "",
+) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    if override:
+        custom = pick_named_font(override, size, bold=("bold" in kind or kind == "display"))
+        if custom is not None:
+            return custom
+
     pools = {
+        "display": [
+            "C:/Windows/Fonts/impact.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "DejaVuSans-Bold.ttf",
+        ],
         "sans_bold": [
             "C:/Windows/Fonts/arialbd.ttf",
             "C:/Windows/Fonts/bahnschrift.ttf",
@@ -130,45 +235,58 @@ def pick_font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageF
             "DejaVuSansMono-Bold.ttf",
         ],
     }
+
+    # For 'display', prefer Bebas Neue Google Font first if cached/available!
+    if kind == "display":
+        fname, url, w = GOOGLE_FONT_FALLBACKS["display"]
+        cached = _fetch_cached_font(fname, url)
+        if cached is not None:
+            try:
+                return ImageFont.truetype(str(cached), size)
+            except OSError:
+                pass
+
     for path in pools.get(kind, pools["sans"]):
         try:
             return ImageFont.truetype(path, size)
         except OSError:
             continue
 
-    # Fallback: fetch and cache Google Font (Inter, EB Garamond, JetBrains Mono)
-    gfont_path = _download_google_font(kind)
-    if gfont_path is not None:
-        try:
-            font = ImageFont.truetype(str(gfont_path), size)
-            weight = GOOGLE_FONT_FALLBACKS[kind][2]
-            if weight is not None and hasattr(font, "set_variation_by_axes"):
-                try:
-                    axes = font.get_variation_axes()
-                    vals = [weight if a.get("name", b"") in (b"Weight", "Weight") else a.get("default", 0) for a in axes]
-                    if vals:
-                        font.set_variation_by_axes(vals)
-                except Exception:
-                    pass
-            return font
-        except OSError:
-            pass
+    entry = GOOGLE_FONT_FALLBACKS.get(kind)
+    if entry:
+        cached = _fetch_cached_font(entry[0], entry[1])
+        if cached is not None:
+            try:
+                f = ImageFont.truetype(str(cached), size)
+                _apply_weight_axis(f, entry[2])
+                return f
+            except OSError:
+                pass
 
     return ImageFont.load_default()
 
 
-def extract_accent(im: Image.Image) -> tuple[int, int, int]:
-    """Extract a rich, non-muddy dominant accent color from the photo."""
+def extract_accent(im: Image.Image, mode: str = "auto") -> tuple[int, int, int]:
+    """Extract an accent color from the photo according to mode (auto|vibrant|muted|monochrome)."""
+    if mode == "monochrome":
+        return (220, 220, 218)
+
     small = im.resize((64, 64), Image.Resampling.BILINEAR)
     arr = np.asarray(small, dtype=np.float32).reshape(-1, 3) / 255.0
     mx = arr.max(axis=1)
     mn = arr.min(axis=1)
     sat = np.where(mx > 1e-5, (mx - mn) / mx, 0.0)
-    # Prefer saturated, mid-luminance pixels
-    score = sat * (1.0 - np.abs(mx - 0.58))
+
+    if mode == "vibrant":
+        score = (sat ** 1.6) * (1.0 - np.abs(mx - 0.62))
+    elif mode == "muted":
+        score = sat * (1.0 - sat) * (1.0 - np.abs(mx - 0.52))
+    else:
+        score = sat * (1.0 - np.abs(mx - 0.58))
+
     best_idx = int(np.argmax(score))
-    if score[best_idx] < 0.12:
-        return (217, 56, 41)  # Classic vermilion fallback
+    if score[best_idx] < 0.05:
+        return (217, 56, 41)
     rgb = (arr[best_idx] * 255.0).round().astype(int)
     return int(rgb[0]), int(rgb[1]), int(rgb[2])
 
@@ -180,8 +298,16 @@ def parse_hex_color(hex_str: str) -> tuple[int, int, int]:
     return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
 
 
+def parse_subject(spec: str) -> tuple[float, float, float, float] | None:
+    if not spec.strip():
+        return None
+    parts = [float(p.strip()) for p in spec.split(",")]
+    if len(parts) != 4:
+        raise ValueError("Invalid --subject format. Expected x,y,w,h in [0..1].")
+    return parts[0], parts[1], parts[2], parts[3]
+
+
 def fit_cover(im: Image.Image, target_w: int, target_h: int) -> Image.Image:
-    """Center-crop and resize image cleanly to fill target_w x target_h."""
     sw, sh = im.size
     target_ratio = target_w / target_h
     src_ratio = sw / sh
@@ -257,91 +383,134 @@ def add_subtle_grain(im: Image.Image, amount: float) -> Image.Image:
     return Image.fromarray(arr)
 
 
-def render_swiss(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-) -> Image.Image:
+def scale_mult(type_scale: str) -> float:
+    return {"small": 0.84, "medium": 1.0, "large": 1.18}.get(type_scale, 1.0)
+
+
+def _subject_behind_mask(
+    photo_arr: np.ndarray,
+    subject_box: tuple[float, float, float, float] | None = None,
+    top_frac: float = 0.48,
+) -> np.ndarray:
+    """Multi-cue [0..1] background mask (1 = background where text shows, 0 = foreground occludes text).
+
+    Combines:
+    1) Outer-border/upper-sky color distance (works for both sky and foliage/studio backgrounds)
+    2) Local edge energy (smooth/low-variance regions bias toward background)
+    3) Optional explicit --subject box protection where foreground stays in front
+    """
+    H, W, _ = photo_arr.shape
+    band_h = max(16, round(H * top_frac))
+
+    # Sample top & outer edges for background reference
+    top_strip = photo_arr[:max(8, round(H * 0.06)), :, :].reshape(-1, 3)
+    left_strip = photo_arr[:band_h, :max(6, round(W * 0.05)), :].reshape(-1, 3)
+    right_strip = photo_arr[:band_h, -max(6, round(W * 0.05)):, :].reshape(-1, 3)
+    bg_samples = np.concatenate([top_strip, left_strip, right_strip], axis=0)
+    bg_rgb = np.median(bg_samples, axis=0)
+
+    region = photo_arr[:band_h, :, :]
+    color_dist = np.linalg.norm(region - bg_rgb[None, None, :], axis=2)
+
+    # Local gradient/edge magnitude (low-detail regions = more likely background)
+    gray = 0.299 * region[..., 0] + 0.587 * region[..., 1] + 0.114 * region[..., 2]
+    gx = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1]))
+    gy = np.abs(np.diff(gray, axis=0, prepend=gray[:1, :]))
+    edge = np.asarray(
+        Image.fromarray(np.clip(gx + gy, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=3)),
+        dtype=np.float32,
+    )
+
+    bg_std = float(np.median(np.std(bg_samples, axis=0)))
+    thresh = 30.0 + min(36.0, bg_std * 1.35)
+    softness = max(12.0, thresh * 0.45)
+
+    # Score: close to bg color AND low edge energy -> background (1.0)
+    color_bg = np.clip((thresh + softness - color_dist) / (2.0 * softness), 0.0, 1.0)
+    edge_penalty = np.clip((edge - 10.0) / 24.0, 0.0, 0.65)
+    bg_band = np.clip(color_bg - edge_penalty * (1.0 - color_bg * 0.5), 0.0, 1.0)
+
+    full_mask = np.zeros((H, W), dtype=np.float32)
+    full_mask[:band_h, :] = bg_band
+
+    # If explicit subject box is supplied, reinforce foreground occlusion inside its core
+    if subject_box is not None:
+        sx, sy, sw, sh = subject_box
+        cx = (sx + sw / 2.0) * W
+        cy = (sy + sh / 2.0) * H
+        rx = max(8.0, (sw * W) / 2.0)
+        ry = max(8.0, (sh * H) / 2.0)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        dist = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+        # Inside subject core where color differs from bg, push mask toward 0 (keep subject in front)
+        fg_protect = np.clip((1.05 - dist) / 0.25, 0.0, 1.0) * np.clip((color_dist_full := np.linalg.norm(photo_arr - bg_rgb[None, None, :], axis=2)) / 24.0, 0.0, 1.0)
+        full_mask = np.clip(full_mask * (1.0 - fg_protect), 0.0, 1.0)
+
+    mask_im = Image.fromarray((full_mask * 255.0).round().astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=1.3))
+    return np.asarray(mask_im, dtype=np.float32) / 255.0
+
+
+# ---------------- RENDERERS ---------------- #
+
+def render_swiss(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
     bg = (18, 18, 20) if dark else (244, 241, 234)
     fg = (242, 240, 234) if dark else (20, 20, 22)
     muted = (165, 162, 156) if dark else (105, 102, 98)
     rule_c = (65, 65, 70) if dark else (205, 200, 192)
+    sm = scale_mult(type_scale)
 
     canvas = Image.new("RGB", (W, H), bg)
     draw = ImageDraw.Draw(canvas)
     pad = round(W * 0.065)
 
-    # Top metadata bar
-    f_meta = pick_font("mono", round(W * 0.020))
+    f_meta = pick_font("mono", round(W * 0.020), font_body)
     draw_tracked_text(draw, (pad, pad), tag.upper(), f_meta, muted, tracking=2)
     draw_tracked_text(draw, (W - pad, pad), "SWISS GRID // 01", f_meta, muted, tracking=2, align="right")
 
     rule_y1 = pad + round(W * 0.038)
     draw.line([(pad, rule_y1), (W - pad, rule_y1)], fill=rule_c, width=2)
 
-    # Bold Swiss headline
-    f_title = pick_font("sans_bold", round(W * 0.070))
+    f_title = pick_font("sans_bold", round(W * 0.068 * sm), font_display)
     title_lines = wrap_text(draw, title.upper(), f_title, W - 2 * pad - round(W * 0.09))
     ty = rule_y1 + round(W * 0.022)
-    line_h = round(W * 0.076)
+    line_h = round(W * 0.074 * sm)
     for ln in title_lines[:2]:
         draw.text((pad, ty), ln, font=f_title, fill=fg)
         ty += line_h
 
-    # Signature Swiss accent dot on right of headline
-    dot_r = round(W * 0.026)
+    dot_r = round(W * 0.025)
     dot_cx = W - pad - dot_r
     dot_cy = rule_y1 + round(W * 0.022) + dot_r + 4
     draw.ellipse([dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r], fill=accent)
 
-    # Inset photo frame
     photo_top = ty + round(W * 0.020)
     footer_h = round(W * 0.095)
     photo_bottom = H - pad - footer_h
     pw = W - 2 * pad
     ph = max(200, photo_bottom - photo_top)
-    fitted = fit_cover(photo, pw, ph)
-    canvas.paste(fitted, (pad, photo_top))
+    canvas.paste(fit_cover(photo, pw, ph), (pad, photo_top))
 
-    # Bottom hairline & asymmetric caption
     rule_y2 = photo_bottom + round(W * 0.022)
     draw.line([(pad, rule_y2), (W - pad, rule_y2)], fill=rule_c, width=2)
 
-    f_sub = pick_font("sans", round(W * 0.024))
-    sub_lines = wrap_text(draw, subtitle, f_sub, round(pw * 0.72))
+    f_sub = pick_font("sans", round(W * 0.023 * sm), font_body)
     sy = rule_y2 + round(W * 0.018)
-    for ln in sub_lines[:2]:
+    for ln in wrap_text(draw, subtitle, f_sub, round(pw * 0.72))[:2]:
         draw.text((pad, sy), ln, font=f_sub, fill=fg)
-        sy += round(W * 0.030)
+        sy += round(W * 0.029 * sm)
 
-    # Tiny accent bar on bottom-right
-    bar_w = round(W * 0.07)
-    bar_h = round(W * 0.012)
+    bar_w, bar_h = round(W * 0.07), round(W * 0.012)
     draw.rectangle([W - pad - bar_w, rule_y2 + round(W * 0.022), W - pad, rule_y2 + round(W * 0.022) + bar_h], fill=accent)
     return canvas
 
 
-def render_japanese(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-    accent_explicit: bool = False,
-) -> Image.Image:
+def render_japanese(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", accent_explicit=False, **_):
     bg = (22, 22, 21) if dark else (246, 243, 235)
     fg = (238, 234, 226) if dark else (32, 30, 28)
     muted = (155, 150, 142) if dark else (120, 115, 108)
     hair = (60, 58, 54) if dark else (212, 206, 195)
     seal_c = accent if accent_explicit else (200, 62, 43)
+    sm = scale_mult(type_scale)
 
     canvas = Image.new("RGB", (W, H), bg)
     draw = ImageDraw.Draw(canvas)
@@ -351,13 +520,9 @@ def render_japanese(
 
     pw = W - 2 * margin_x
     ph = H - margin_top - footer_space
-    fitted = fit_cover(photo, pw, ph)
-    canvas.paste(fitted, (margin_x, margin_top))
-
-    # Delicate gallery hairline around photo
+    canvas.paste(fit_cover(photo, pw, ph), (margin_x, margin_top))
     draw.rectangle([margin_x - 1, margin_top - 1, margin_x + pw, margin_top + ph], outline=hair, width=1)
 
-    # Vermilion hanko-style square seal on bottom-right
     seal_s = round(W * 0.068)
     sx = W - margin_x - seal_s
     sy = margin_top + ph + round(H * 0.042)
@@ -365,254 +530,160 @@ def render_japanese(
     f_seal = pick_font("serif_bold", round(seal_s * 0.42))
     seal_txt = (tag.strip()[:2] or "01").upper()
     sb = draw.textbbox((0, 0), seal_txt, font=f_seal)
-    stw, sth = sb[2] - sb[0], sb[3] - sb[1]
-    draw.text((sx + (seal_s - stw) // 2, sy + (seal_s - sth) // 2 - 2), seal_txt, font=f_seal, fill=(250, 247, 240))
+    draw.text((sx + (seal_s - (sb[2] - sb[0])) // 2, sy + (seal_s - (sb[3] - sb[1])) // 2 - 2), seal_txt, font=f_seal, fill=(250, 247, 240))
 
-    # Refined quiet typography on bottom-left
-    f_title = pick_font("serif", round(W * 0.044))
-    f_sub = pick_font("serif_italic", round(W * 0.025))
-    f_tag = pick_font("mono", round(W * 0.018))
+    f_title = pick_font("serif", round(W * 0.044 * sm), font_display)
+    f_sub = pick_font("serif_italic", round(W * 0.024 * sm), font_body)
+    f_tag = pick_font("mono", round(W * 0.018), font_body)
 
     tx = margin_x
     ty = margin_top + ph + round(H * 0.036)
     draw.text((tx, ty), title, font=f_title, fill=fg)
-    draw.text((tx, ty + round(W * 0.056)), subtitle, font=f_sub, fill=muted)
-    draw_tracked_text(draw, (tx, ty + round(W * 0.098)), tag.upper(), f_tag, muted, tracking=3)
+    draw.text((tx, ty + round(W * 0.056 * sm)), subtitle, font=f_sub, fill=muted)
+    draw_tracked_text(draw, (tx, ty + round(W * 0.098 * sm)), tag.upper(), f_tag, muted, tracking=3)
     return canvas
 
 
-def render_bauhaus(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-) -> Image.Image:
+def render_bauhaus(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
     bg = (20, 21, 24) if dark else (245, 240, 228)
     fg = (242, 238, 228) if dark else (22, 22, 24)
-    ochre = (229, 169, 60)
-    cobalt = (34, 78, 157)
-    red = (217, 56, 41)
+    ochre, cobalt, red = (229, 169, 60), (34, 78, 157), (217, 56, 41)
+    sm = scale_mult(type_scale)
 
     canvas = Image.new("RGB", (W, H), bg)
     draw = ImageDraw.Draw(canvas)
     pad = round(W * 0.065)
 
-    # Top geometric Bauhaus header strip
     bar_h = round(W * 0.032)
     draw.rectangle([pad, pad, pad + round(W * 0.24), pad + bar_h], fill=cobalt)
     draw.rectangle([pad + round(W * 0.26), pad, pad + round(W * 0.36), pad + bar_h], fill=ochre)
     draw.ellipse([W - pad - bar_h, pad, W - pad, pad + bar_h], fill=red)
 
-    # Bold geometric headline
-    f_title = pick_font("sans_bold", round(W * 0.066))
+    f_title = pick_font("sans_bold", round(W * 0.064 * sm), font_display)
     ty = pad + bar_h + round(W * 0.024)
     for ln in wrap_text(draw, title.upper(), f_title, W - 2 * pad)[:2]:
         draw.text((pad, ty), ln, font=f_title, fill=fg)
-        ty += round(W * 0.072)
+        ty += round(W * 0.070 * sm)
 
-    # Photo area with geometric accent block behind bottom-left corner
     photo_top = ty + round(W * 0.018)
     footer_h = round(H * 0.11)
     pw = W - 2 * pad - round(W * 0.03)
     ph = max(200, H - pad - footer_h - photo_top)
     block_off = round(W * 0.025)
     draw.rectangle([pad, photo_top + block_off, pad + pw, photo_top + ph + block_off], fill=ochre)
-    fitted = fit_cover(photo, pw, ph)
-    canvas.paste(fitted, (pad + block_off, photo_top))
+    canvas.paste(fit_cover(photo, pw, ph), (pad + block_off, photo_top))
 
-    # Footer
     fy = photo_top + ph + block_off + round(W * 0.025)
-    f_sub = pick_font("sans", round(W * 0.024))
-    f_tag = pick_font("mono_bold", round(W * 0.020))
+    f_sub = pick_font("sans", round(W * 0.023 * sm), font_body)
+    f_tag = pick_font("mono_bold", round(W * 0.020), font_body)
     draw.text((pad, fy), subtitle, font=f_sub, fill=fg)
     draw_tracked_text(draw, (W - pad, fy + 2), tag.upper(), f_tag, accent, tracking=2, align="right")
     return canvas
 
 
-def render_editorial(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-) -> Image.Image:
+def render_editorial(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
     bg = (24, 24, 25) if dark else (250, 249, 246)
     fg = (242, 240, 236) if dark else (28, 28, 28)
     muted = (160, 158, 154) if dark else (125, 122, 118)
+    sm = scale_mult(type_scale)
 
     canvas = Image.new("RGB", (W, H), bg)
     draw = ImageDraw.Draw(canvas)
-    mx = round(W * 0.10)
-    mt = round(H * 0.085)
-    bottom_area = round(H * 0.20)
+    mx, mt = round(W * 0.10), round(H * 0.085)
+    pw, ph = W - 2 * mx, H - mt - round(H * 0.20)
+    canvas.paste(fit_cover(photo, pw, ph), (mx, mt))
 
-    pw = W - 2 * mx
-    ph = H - mt - bottom_area
-    fitted = fit_cover(photo, pw, ph)
-    canvas.paste(fitted, (mx, mt))
-
-    # Centered refined magazine typography
-    f_tag = pick_font("sans", round(W * 0.018))
-    f_title = pick_font("serif", round(W * 0.044))
-    f_sub = pick_font("serif_italic", round(W * 0.024))
+    f_tag = pick_font("sans", round(W * 0.018), font_body)
+    f_title = pick_font("serif", round(W * 0.044 * sm), font_display)
+    f_sub = pick_font("serif_italic", round(W * 0.023 * sm), font_body)
 
     cy = mt + ph + round(H * 0.032)
     draw_tracked_text(draw, (W // 2, cy), tag.upper(), f_tag, muted, tracking=4, align="center")
     draw_tracked_text(draw, (W // 2, cy + round(W * 0.034)), title, f_title, fg, align="center")
-    draw_tracked_text(draw, (W // 2, cy + round(W * 0.092)), subtitle, f_sub, muted, align="center")
+    draw_tracked_text(draw, (W // 2, cy + round(W * 0.092 * sm)), subtitle, f_sub, muted, align="center")
     return canvas
 
 
-def render_zine(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-) -> Image.Image:
-    bg = (14, 14, 16)
-    fg = (244, 244, 242)
-    muted = (165, 165, 170)
+def render_zine(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    bg = (242, 240, 234) if not dark else (14, 14, 16)
+    # Zine defaults to dark moody unless explicitly light? Keep dark zine signature!
+    bg, fg, muted = (14, 14, 16), (244, 244, 242), (165, 165, 170)
+    sm = scale_mult(type_scale)
 
     canvas = Image.new("RGB", (W, H), bg)
     draw = ImageDraw.Draw(canvas)
     pad = round(W * 0.055)
 
-    # Top accent pill + mono frame stamp
-    f_mono = pick_font("mono_bold", round(W * 0.021))
+    f_mono = pick_font("mono_bold", round(W * 0.021), font_body)
     pill_txt = f" {tag.upper()} "
     tb = draw.textbbox((0, 0), pill_txt, font=f_mono)
     pw_tag, ph_tag = tb[2] - tb[0], tb[3] - tb[1]
     draw.rectangle([pad, pad, pad + pw_tag + 14, pad + ph_tag + 12], fill=accent)
-    accent_lum = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
-    pill_fg = (15, 15, 15) if accent_lum > 140 else (246, 246, 244)
+    alum = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
+    pill_fg = (15, 15, 15) if alum > 140 else (246, 246, 244)
     draw.text((pad + 7, pad + 5), pill_txt, font=f_mono, fill=pill_fg)
     draw_tracked_text(draw, (W - pad, pad + 5), "ISSUE // 35MM", f_mono, muted, tracking=2, align="right")
 
-    # Main photo
     ptop = pad + ph_tag + round(W * 0.032)
     pbot = H - pad - round(H * 0.145)
-    fitted = fit_cover(photo, W - 2 * pad, max(200, pbot - ptop))
-    canvas.paste(fitted, (pad, ptop))
+    canvas.paste(fit_cover(photo, W - 2 * pad, max(200, pbot - ptop)), (pad, ptop))
 
-    # Bold street-zine headline + subtitle
-    f_title = pick_font("sans_bold", round(W * 0.058))
-    f_sub = pick_font("mono", round(W * 0.021))
+    f_title = pick_font("sans_bold", round(W * 0.056 * sm), font_display)
+    f_sub = pick_font("mono", round(W * 0.021 * sm), font_body)
     ty = pbot + round(W * 0.022)
     draw.text((pad, ty), title.upper(), font=f_title, fill=fg)
-    draw.text((pad, ty + round(W * 0.068)), subtitle, font=f_sub, fill=muted)
+    draw.text((pad, ty + round(W * 0.066 * sm)), subtitle, font=f_sub, fill=muted)
     return canvas
 
 
-def _sky_background_mask(photo_arr: np.ndarray, top_frac: float = 0.42, sensitivity: float = 1.0) -> np.ndarray:
-    """Estimate a soft [0..1] mask of 'background/sky' pixels in the upper region
-    so oversized display typography can sit naturally BEHIND foreground subjects
-    (towers, spires, mountains, trees, poles, people).
-    """
-    H, W, _ = photo_arr.shape
-    band_h = max(16, round(H * top_frac))
-    top_strip = photo_arr[:max(8, round(H * 0.06)), :, :]
-    # Median sky color from top strip (robust against a single spire/pole crossing top)
-    sky_rgb = np.median(top_strip.reshape(-1, 3), axis=0)
-
-    region = photo_arr[:band_h, :, :]
-    color_dist = np.linalg.norm(region - sky_rgb[None, None, :], axis=2)  # 0..441
-    # Adaptive threshold: tighter when sky is uniform, slightly looser on cloudy skies
-    sky_std = float(np.median(np.std(top_strip.reshape(-1, 3), axis=0)))
-    thresh = (28.0 + min(34.0, sky_std * 1.4)) * sensitivity
-    softness = max(10.0, thresh * 0.45)
-
-    # 1.0 = background/sky (text shows), 0.0 = foreground subject (occludes text)
-    bg_mask_band = np.clip((thresh + softness - color_dist) / (2.0 * softness), 0.0, 1.0)
-
-    full_mask = np.zeros((H, W), dtype=np.float32)
-    full_mask[:band_h, :] = bg_mask_band
-    mask_im = Image.fromarray((full_mask * 255.0).round().astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=1.2))
-    return np.asarray(mask_im, dtype=np.float32) / 255.0
-
-
-def render_cover(
-    photo: Image.Image,
-    W: int,
-    H: int,
-    title: str,
-    subtitle: str,
-    tag: str,
-    accent: tuple[int, int, int],
-    dark: bool,
-    kicker: str = "",
-    notes: str = "",
-) -> Image.Image:
-    """Depth-layered travel/editorial magazine cover (like classic Tokyo poster covers):
-    oversized display typography tucked behind foreground subjects in the upper frame,
-    with an italic kicker above and crisp editorial caption + tag overlay.
-    """
+def render_cover(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", kicker="", notes="", subject_box=None, **_):
     canvas = fit_cover(photo, W, H)
     arr = np.asarray(canvas, dtype=np.float32)
-
-    # Subtle warm vintage print grade
     arr[..., 0] = np.clip(arr[..., 0] * 1.02 + 3.0, 0, 255)
     arr[..., 2] = np.clip(arr[..., 2] * 0.96, 0, 255)
     canvas = Image.fromarray(arr.round().astype(np.uint8))
 
     pad_x = round(W * 0.045)
     title_txt = title.strip().upper() or "HORIZON"
+    sm = scale_mult(type_scale)
 
-    # Auto-fit giant edge-to-edge display title
     target_w = W - 2 * pad_x
-    font_size = round(W * 0.28)
+    font_size = round(W * 0.28 * sm)
     tmp_draw = ImageDraw.Draw(canvas)
-    f_big = pick_font("sans_bold", font_size)
+    f_big = pick_font("display" if not font_display else "sans_bold", font_size, font_display)
     while font_size > 48:
-        f_big = pick_font("sans_bold", font_size)
+        f_big = pick_font("display" if not font_display else "sans_bold", font_size, font_display)
         if tmp_draw.textlength(title_txt, font=f_big) <= target_w:
             break
         font_size -= 6
 
-    # Render giant title onto an RGBA layer
     txt_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     tdraw = ImageDraw.Draw(txt_layer)
     tb = tdraw.textbbox((0, 0), title_txt, font=f_big)
-    tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    tw = tb[2] - tb[0]
     tx = (W - tw) // 2 - tb[0]
     ty = round(H * 0.115) - tb[1]
-    # Rich poster teal/cobalt or user/auto accent
     title_rgb = accent if accent != (217, 56, 41) else (24, 128, 152)
     tdraw.text((tx, ty), title_txt, font=f_big, fill=(*title_rgb, 232))
 
-    # Mask giant title behind foreground subjects in upper frame
-    bg_mask = _sky_background_mask(np.asarray(canvas, dtype=np.float32), top_frac=0.46)
+    bg_mask = _subject_behind_mask(np.asarray(canvas, dtype=np.float32), subject_box=subject_box, top_frac=0.48)
     txt_arr = np.asarray(txt_layer, dtype=np.float32)
     txt_alpha = (txt_arr[..., 3] / 255.0) * bg_mask
     base_arr = np.asarray(canvas, dtype=np.float32)
-    # Slight multiply + alpha blend so text feels printed into the sky
     blended = base_arr * (1.0 - txt_alpha[..., None]) + txt_arr[..., :3] * txt_alpha[..., None]
     canvas = Image.fromarray(np.clip(blended, 0, 255).round().astype(np.uint8))
 
-    # Kicker line above the giant title (like "Into The")
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
     kicker_txt = kicker.strip() or "Into The"
-    f_kick = pick_font("serif_italic", round(W * 0.048))
+    f_kick = pick_font("serif_italic", round(W * 0.048), font_body)
     kb = odraw.textbbox((0, 0), kicker_txt, font=f_kick)
-    kw = kb[2] - kb[0]
-    kx = W - pad_x - kw - round(W * 0.01)
+    kx = W - pad_x - (kb[2] - kb[0]) - round(W * 0.01)
     ky = round(H * 0.052)
     odraw.text((kx + 2, ky + 2), kicker_txt, font=f_kick, fill=(255, 255, 255, 130))
     odraw.text((kx, ky), kicker_txt, font=f_kick, fill=(22, 32, 42, 235))
 
-    # Optional trendy magazine micro-copy block in the upper-left / open sky area
-    f_micro = pick_font("mono", round(W * 0.017))
+    f_micro = pick_font("mono", round(W * 0.017), font_body)
     top_notes = [line.strip() for line in notes.split("|") if line.strip()] if notes else []
     ny = round(H * 0.050)
     for ln in top_notes[:3]:
@@ -620,86 +691,262 @@ def render_cover(
         odraw.text((pad_x, ny), ln.upper(), font=f_micro, fill=(28, 36, 44, 215))
         ny += round(W * 0.024)
 
-    # Subtle bottom-right / side editorial caption & tag with soft readability shadow
-    f_sub = pick_font("sans", round(W * 0.023))
-    f_tag = pick_font("mono_bold", round(W * 0.020))
+    f_sub = pick_font("sans", round(W * 0.023), font_body)
+    f_tag = pick_font("mono_bold", round(W * 0.020), font_body)
     sub_lines = wrap_text(odraw, subtitle, f_sub, round(W * 0.44))
     sy = H - round(H * 0.055) - len(sub_lines[:2]) * round(W * 0.030)
     for ln in sub_lines[:2]:
-        odraw.text((pad_x + 1, sy + 1), ln, font=f_sub, fill=(0, 0, 0, 170))
+        odraw.text((pad_x + 1, sy + 1), ln, font=f_sub, fill=(0, 0, 0, 175))
         odraw.text((pad_x, sy), ln, font=f_sub, fill=(250, 248, 242, 245))
         sy += round(W * 0.030)
 
-    # Vertical/right accent tag pill
     tag_txt = f" {tag.upper()} "
     tgb = odraw.textbbox((0, 0), tag_txt, font=f_tag)
     tgw, tgh = tgb[2] - tgb[0], tgb[3] - tgb[1]
-    tx0 = W - pad_x - tgw - 14
-    ty0 = H - round(H * 0.055) - tgh - 12
+    tx0, ty0 = W - pad_x - tgw - 14, H - round(H * 0.055) - tgh - 12
     odraw.rectangle([tx0, ty0, tx0 + tgw + 14, ty0 + tgh + 12], fill=(*accent, 230))
     alum = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
-    tfill = (15, 15, 15, 255) if alum > 140 else (248, 246, 240, 255)
-    odraw.text((tx0 + 7, ty0 + 5), tag_txt, font=f_tag, fill=tfill)
+    odraw.text((tx0 + 7, ty0 + 5), tag_txt, font=f_tag, fill=(15, 15, 15, 255) if alum > 140 else (248, 246, 240, 255))
 
     return Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
 
 
+def render_kinetic(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """Bold oversized overlapping display typography over full-bleed photo with subtle edge scrim."""
+    canvas = fit_cover(photo, W, H).convert("RGBA")
+    sm = scale_mult(type_scale)
+    pad = round(W * 0.055)
+
+    # Top & bottom subtle dark scrims for crisp readability
+    scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    s_arr = np.zeros((H, W, 4), dtype=np.uint8)
+    top_h = round(H * 0.34)
+    bot_h = round(H * 0.24)
+    s_arr[:top_h, :, 3] = np.linspace(155, 0, top_h, dtype=np.uint8)[:, None]
+    s_arr[H - bot_h :, :, 3] = np.linspace(0, 175, bot_h, dtype=np.uint8)[:, None]
+    scrim = Image.fromarray(s_arr)
+    canvas = Image.alpha_composite(canvas, scrim)
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Stacked giant kinetic display lines
+    words = title.upper().split()
+    f_big = pick_font("display" if not font_display else "sans_bold", round(W * 0.165 * sm), font_display)
+    y = round(H * 0.045)
+    for i, w in enumerate(words[:3]):
+        fill = (*accent, 245) if i == len(words[:3]) - 1 else (248, 246, 240, 240)
+        x_off = pad if i % 2 == 0 else pad + round(W * 0.05)
+        draw.text((x_off, y), w, font=f_big, fill=fill)
+        y += round(W * 0.135 * sm)
+
+    # Bottom safe-zone metadata & subtitle
+    f_tag = pick_font("mono_bold", round(W * 0.020), font_body)
+    f_sub = pick_font("sans", round(W * 0.024 * sm), font_body)
+    draw_tracked_text(draw, (pad, H - round(H * 0.125)), tag.upper(), f_tag, (*accent, 255), tracking=3)
+    draw.text((pad, H - round(H * 0.082)), subtitle, font=f_sub, fill=(244, 242, 238, 245))
+    return Image.alpha_composite(canvas, overlay).convert("RGB")
+
+
+def render_luxury(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """Minimalist luxury gallery print — generous breathing room, hairline rule, thin tracked serif."""
+    bg = (19, 19, 18) if dark else (251, 250, 247)
+    fg = (240, 237, 230) if dark else (26, 25, 23)
+    muted = (150, 147, 140) if dark else (130, 127, 121)
+    hair = (55, 53, 50) if dark else (220, 216, 208)
+    sm = scale_mult(type_scale)
+
+    canvas = Image.new("RGB", (W, H), bg)
+    draw = ImageDraw.Draw(canvas)
+    mx = round(W * 0.145)
+    mt = round(H * 0.115)
+    pw = W - 2 * mx
+    ph = H - mt - round(H * 0.24)
+    canvas.paste(fit_cover(photo, pw, ph), (mx, mt))
+
+    # Subtle hairline above text block
+    ry = mt + ph + round(H * 0.045)
+    draw.line([(W // 2 - round(W * 0.06), ry), (W // 2 + round(W * 0.06), ry)], fill=hair, width=1)
+
+    f_title = pick_font("serif", round(W * 0.036 * sm), font_display)
+    f_sub = pick_font("serif_italic", round(W * 0.021 * sm), font_body)
+    f_tag = pick_font("mono", round(W * 0.016), font_body)
+
+    draw_tracked_text(draw, (W // 2, ry + round(H * 0.026)), title.upper(), f_title, fg, tracking=5, align="center")
+    draw_tracked_text(draw, (W // 2, ry + round(H * 0.075 * sm)), subtitle, f_sub, muted, align="center")
+    draw_tracked_text(draw, (W // 2, H - round(H * 0.055)), tag.upper(), f_tag, muted, tracking=4, align="center")
+    return canvas
+
+
+def render_retro(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """Analog 35mm film frame with subtle warm border & classic amber date/frame stamp."""
+    bg = (22, 20, 19) if dark else (242, 237, 224)
+    fg = (235, 230, 218) if dark else (38, 34, 30)
+    muted = (155, 148, 136) if dark else (115, 108, 98)
+    sm = scale_mult(type_scale)
+
+    canvas = Image.new("RGB", (W, H), bg)
+    draw = ImageDraw.Draw(canvas)
+    pad_x = round(W * 0.075)
+    pad_top = round(H * 0.075)
+    pw = W - 2 * pad_x
+    ph = H - pad_top - round(H * 0.21)
+
+    # Slight warm analog color fade on photo
+    fitted = fit_cover(photo, pw, ph)
+    f_arr = np.asarray(fitted, dtype=np.float32)
+    f_arr = np.clip(f_arr * 0.94 + np.array([12.0, 9.0, 4.0], dtype=np.float32), 0, 255).astype(np.uint8)
+    fitted = Image.fromarray(f_arr)
+
+    # Classic amber LED 35mm date stamp on bottom-right inside photo
+    pdraw = ImageDraw.Draw(fitted)
+    f_stamp = pick_font("mono_bold", round(W * 0.022))
+    stamp = "35MM // '26"
+    sb = pdraw.textbbox((0, 0), stamp, font=f_stamp)
+    sx = pw - (sb[2] - sb[0]) - round(W * 0.028)
+    sy = ph - (sb[3] - sb[1]) - round(W * 0.028)
+    pdraw.text((sx + 1, sy + 1), stamp, font=f_stamp, fill=(40, 15, 0))
+    pdraw.text((sx, sy), stamp, font=f_stamp, fill=(255, 148, 42))
+
+    canvas.paste(fitted, (pad_x, pad_top))
+
+    f_title = pick_font("serif", round(W * 0.042 * sm), font_display)
+    f_sub = pick_font("mono", round(W * 0.020 * sm), font_body)
+    ty = pad_top + ph + round(H * 0.036)
+    draw.text((pad_x, ty), title, font=f_title, fill=fg)
+    draw.text((pad_x, ty + round(W * 0.056 * sm)), subtitle, font=f_sub, fill=muted)
+    draw_tracked_text(draw, (W - pad_x, ty + round(W * 0.012)), tag.upper(), f_sub, accent, tracking=2, align="right")
+    return canvas
+
+
+def render_gradient(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """Full-bleed photo with smooth bottom-third gradient scrim & Story-safe typography."""
+    canvas = fit_cover(photo, W, H).convert("RGBA")
+    sm = scale_mult(type_scale)
+    pad = round(W * 0.07)
+
+    # Bottom gradient scrim
+    scrim_h = round(H * 0.42)
+    s_arr = np.zeros((H, W, 4), dtype=np.uint8)
+    s_arr[H - scrim_h :, :, 3] = np.linspace(0, 215, scrim_h, dtype=np.uint8)[:, None]
+    canvas = Image.alpha_composite(canvas, Image.fromarray(s_arr))
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Respect 9:16 Instagram Story safe zone (~14% bottom margin)
+    bottom_margin = round(H * 0.14) if H > W * 1.5 else round(H * 0.07)
+
+    f_tag = pick_font("mono_bold", round(W * 0.020), font_body)
+    f_title = pick_font("sans_bold", round(W * 0.062 * sm), font_display)
+    f_sub = pick_font("sans", round(W * 0.024 * sm), font_body)
+
+    sub_lines = wrap_text(draw, subtitle, f_sub, W - 2 * pad)[:2]
+    title_lines = wrap_text(draw, title, f_title, W - 2 * pad)[:2]
+
+    y = H - bottom_margin - len(sub_lines) * round(W * 0.032) - len(title_lines) * round(W * 0.070 * sm) - round(W * 0.036)
+    draw_tracked_text(draw, (pad, y), tag.upper(), f_tag, (*accent, 255), tracking=3)
+    y += round(W * 0.032)
+    for ln in title_lines:
+        draw.text((pad, y), ln, font=f_title, fill=(250, 249, 246, 250))
+        y += round(W * 0.068 * sm)
+    y += round(W * 0.006)
+    for ln in sub_lines:
+        draw.text((pad, y), ln, font=f_sub, fill=(215, 215, 212, 235))
+        y += round(W * 0.032)
+
+    return Image.alpha_composite(canvas, overlay).convert("RGB")
+
+
 RENDERERS = {
+    "zine": render_zine,
+    "cover": render_cover,
+    "kinetic": render_kinetic,
+    "luxury": render_luxury,
+    "retro": render_retro,
+    "gradient": render_gradient,
     "swiss": render_swiss,
     "japanese": render_japanese,
     "bauhaus": render_bauhaus,
     "editorial": render_editorial,
-    "zine": render_zine,
-    "cover": render_cover,
 }
+
+PACK_STYLES = ("zine", "cover", "kinetic", "luxury", "retro")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create editorial & poster designs around a photo.")
     parser.add_argument("image", help="Path to source image.")
-    parser.add_argument("--out", required=True, help="Output JPG path.")
+    parser.add_argument("--out", help="Output JPG path (single-style mode).")
+    parser.add_argument("--out-dir", help="Output directory (for --pack mode).")
+    parser.add_argument("--pack", action="store_true", help="Generate a 5-style design pack (zine, cover, kinetic, luxury, retro).")
     parser.add_argument("--style", choices=sorted(RENDERERS.keys()), default="zine", help="Design style (default: zine).")
-    parser.add_argument("--ratio", choices=("1:1", "4:5"), default="1:1", help="Instagram aspect ratio.")
+    parser.add_argument("--ratio", choices=("1:1", "4:5", "9:16"), default="1:1", help="Instagram aspect ratio.")
     parser.add_argument("--theme", choices=("light", "dark"), default="light", help="Canvas theme.")
     parser.add_argument("--title", default="UNTITLED MOMENT", help="Main poster headline.")
     parser.add_argument("--subtitle", default="Captured on location — quiet light and geometry.", help="Subtitle text.")
     parser.add_argument("--tag", default="NO. 01", help="Short metadata/edition tag.")
-    parser.add_argument("--accent", default="auto", help="Accent color (#RRGGBB) or 'auto'.")
-    parser.add_argument("--kicker", default="", help="Optional small italic lead-in above title (cover style).")
-    parser.add_argument("--notes", default="", help="Optional pipe-separated micro-copy lines for open sky area (cover style).")
+    parser.add_argument("--kicker", default="", help="Small italic lead-in above title (cover style).")
+    parser.add_argument("--notes", default="", help="Pipe-separated micro-copy lines for open sky (cover style).")
+    parser.add_argument("--subject", default="", help="Optional normalized subject box x,y,w,h for cover behind-subject mask.")
+    parser.add_argument("--font-display", default="", help="Display font name (e.g. 'Bebas Neue', 'Playfair Display', 'Syne') or .ttf path.")
+    parser.add_argument("--font-body", default="", help="Body font name (e.g. 'Inter', 'EB Garamond', 'JetBrains Mono') or .ttf path.")
+    parser.add_argument("--type-scale", choices=("small", "medium", "large"), default="medium", help="Typography scale.")
+    parser.add_argument("--accent", default="auto", help="Accent: auto, vibrant, muted, monochrome, or #RRGGBB.")
     parser.add_argument("--grain", type=float, default=0.35, help="Subtle paper/film grain (0.0-1.0).")
     args = parser.parse_args()
 
     try:
         src = Path(args.image)
-        out = Path(args.out)
-        out.parent.mkdir(parents=True, exist_ok=True)
-
         photo = load_image(src)
         W = 1080
-        H = 1080 if args.ratio == "1:1" else 1350
-        accent = extract_accent(photo) if args.accent == "auto" else parse_hex_color(args.accent)
+        H = {"1:1": 1080, "4:5": 1350, "9:16": 1920}[args.ratio]
 
-        kwargs = {
-            "photo": photo,
-            "W": W,
-            "H": H,
-            "title": args.title,
-            "subtitle": args.subtitle,
-            "tag": args.tag,
-            "accent": accent,
-            "dark": (args.theme == "dark"),
-        }
-        if args.style == "japanese":
-            kwargs["accent_explicit"] = (args.accent != "auto")
-        if args.style == "cover":
-            kwargs["kicker"] = args.kicker
-            kwargs["notes"] = args.notes
-        result = RENDERERS[args.style](**kwargs)
-        result = add_subtle_grain(result, max(0.0, min(1.0, args.grain)))
-        result.save(out, "JPEG", quality=95, subsampling=0)
-        print(f"DESIGN_PATH={out}")
-        print(f"STYLE={args.style} RATIO={args.ratio} SIZE={W}x{H} ACCENT=#{accent[0]:02X}{accent[1]:02X}{accent[2]:02X}")
+        acc_arg = args.accent.strip().lower()
+        if acc_arg in ("auto", "vibrant", "muted", "monochrome"):
+            accent = extract_accent(photo, mode=acc_arg)
+            accent_explicit = False
+        else:
+            accent = parse_hex_color(args.accent)
+            accent_explicit = True
+
+        subject_box = parse_subject(args.subject)
+
+        def render_one(style_name: str, out_path: Path) -> None:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            result = RENDERERS[style_name](
+                photo=photo,
+                W=W,
+                H=H,
+                title=args.title,
+                subtitle=args.subtitle,
+                tag=args.tag,
+                accent=accent,
+                dark=(args.theme == "dark"),
+                font_display=args.font_display,
+                font_body=args.font_body,
+                type_scale=args.type_scale,
+                kicker=args.kicker,
+                notes=args.notes,
+                subject_box=subject_box,
+                accent_explicit=accent_explicit,
+            )
+            result = add_subtle_grain(result, max(0.0, min(1.0, args.grain)))
+            result.save(out_path, "JPEG", quality=95, subsampling=0)
+
+        if args.pack:
+            out_dir = Path(args.out_dir or "outputs/design_pack")
+            for idx, st in enumerate(PACK_STYLES, start=1):
+                p = out_dir / f"{idx:02d}_{st}.jpg"
+                render_one(st, p)
+                print(f"PACK_ITEM={p}")
+        else:
+            if not args.out:
+                raise ValueError("Provide --out <path> or use --pack --out-dir <dir>.")
+            out_path = Path(args.out)
+            render_one(args.style, out_path)
+            print(f"DESIGN_PATH={out_path}")
+            print(f"STYLE={args.style} RATIO={args.ratio} SIZE={W}x{H} ACCENT=#{accent[0]:02X}{accent[1]:02X}{accent[2]:02X}")
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
