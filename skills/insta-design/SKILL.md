@@ -25,12 +25,13 @@ Resolve the helper script path relative to this `SKILL.md` file: `./scripts/desi
 | `japanese` | Warm *washi*-paper gallery mat, delicate hairline border, vermilion `hanko`-style stamp seal, serif type |
 | `bauhaus` | Constructivist geometric color blocks (ochre, cobalt, red) and bold asymmetric framing |
 | `editorial` | Kinfolk / Cereal museum mat with centered refined serif typography and generous whitespace |
-| `zine` | Dark 35mm indie photography zine with accent pill tag, bold display title, and monospace notes |
+| `zine` | **(Default)** Dark 35mm indie photography zine with accent pill tag, bold display title, and monospace notes |
+| `cover` | Depth-layered magazine cover — oversized bold display title tucked **behind** foreground subjects (towers, spires, peaks) + italic `--kicker` |
 
 ## Workflow
 
 1. **Inspect the photo** with `read_file` to understand its subject, mood, and colors.
-   - If the user didn't specify a style, pick the one that best fits the photo (or offer 2 distinct styles!).
+   - Default to `zine` unless the user specifies another style (`swiss`, `japanese`, `bauhaus`, `editorial`).
    - Invent **concise, authentic text** tailored to the photo:
      - `--title`: 2–4 punchy words (e.g., `"SILENT MONSOON"`, `"GOLDEN SALON"`, `"FERN & SHADOW"`).
      - `--subtitle`: 1 short poetic or observational line (under ~55 characters).

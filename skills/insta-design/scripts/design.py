@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 
 def load_image(path: Path) -> Image.Image:
@@ -494,7 +494,9 @@ def render_zine(
     tb = draw.textbbox((0, 0), pill_txt, font=f_mono)
     pw_tag, ph_tag = tb[2] - tb[0], tb[3] - tb[1]
     draw.rectangle([pad, pad, pad + pw_tag + 14, pad + ph_tag + 12], fill=accent)
-    draw.text((pad + 7, pad + 5), pill_txt, font=f_mono, fill=(15, 15, 15))
+    accent_lum = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
+    pill_fg = (15, 15, 15) if accent_lum > 140 else (246, 246, 244)
+    draw.text((pad + 7, pad + 5), pill_txt, font=f_mono, fill=pill_fg)
     draw_tracked_text(draw, (W - pad, pad + 5), "ISSUE // 35MM", f_mono, muted, tracking=2, align="right")
 
     # Main photo
@@ -512,12 +514,133 @@ def render_zine(
     return canvas
 
 
+def _sky_background_mask(photo_arr: np.ndarray, top_frac: float = 0.42, sensitivity: float = 1.0) -> np.ndarray:
+    """Estimate a soft [0..1] mask of 'background/sky' pixels in the upper region
+    so oversized display typography can sit naturally BEHIND foreground subjects
+    (towers, spires, mountains, trees, poles, people).
+    """
+    H, W, _ = photo_arr.shape
+    band_h = max(16, round(H * top_frac))
+    top_strip = photo_arr[:max(8, round(H * 0.06)), :, :]
+    # Median sky color from top strip (robust against a single spire/pole crossing top)
+    sky_rgb = np.median(top_strip.reshape(-1, 3), axis=0)
+
+    region = photo_arr[:band_h, :, :]
+    color_dist = np.linalg.norm(region - sky_rgb[None, None, :], axis=2)  # 0..441
+    # Adaptive threshold: tighter when sky is uniform, slightly looser on cloudy skies
+    sky_std = float(np.median(np.std(top_strip.reshape(-1, 3), axis=0)))
+    thresh = (28.0 + min(34.0, sky_std * 1.4)) * sensitivity
+    softness = max(10.0, thresh * 0.45)
+
+    # 1.0 = background/sky (text shows), 0.0 = foreground subject (occludes text)
+    bg_mask_band = np.clip((thresh + softness - color_dist) / (2.0 * softness), 0.0, 1.0)
+
+    full_mask = np.zeros((H, W), dtype=np.float32)
+    full_mask[:band_h, :] = bg_mask_band
+    mask_im = Image.fromarray((full_mask * 255.0).round().astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=1.2))
+    return np.asarray(mask_im, dtype=np.float32) / 255.0
+
+
+def render_cover(
+    photo: Image.Image,
+    W: int,
+    H: int,
+    title: str,
+    subtitle: str,
+    tag: str,
+    accent: tuple[int, int, int],
+    dark: bool,
+    kicker: str = "",
+) -> Image.Image:
+    """Depth-layered travel/editorial magazine cover (like classic Tokyo poster covers):
+    oversized display typography tucked behind foreground subjects in the upper frame,
+    with an italic kicker above and crisp editorial caption + tag overlay.
+    """
+    canvas = fit_cover(photo, W, H)
+    arr = np.asarray(canvas, dtype=np.float32)
+
+    # Subtle warm vintage print grade
+    arr[..., 0] = np.clip(arr[..., 0] * 1.02 + 3.0, 0, 255)
+    arr[..., 2] = np.clip(arr[..., 2] * 0.96, 0, 255)
+    canvas = Image.fromarray(arr.round().astype(np.uint8))
+
+    pad_x = round(W * 0.045)
+    title_txt = title.strip().upper() or "HORIZON"
+
+    # Auto-fit giant edge-to-edge display title
+    target_w = W - 2 * pad_x
+    font_size = round(W * 0.28)
+    tmp_draw = ImageDraw.Draw(canvas)
+    f_big = pick_font("sans_bold", font_size)
+    while font_size > 48:
+        f_big = pick_font("sans_bold", font_size)
+        if tmp_draw.textlength(title_txt, font=f_big) <= target_w:
+            break
+        font_size -= 6
+
+    # Render giant title onto an RGBA layer
+    txt_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    tdraw = ImageDraw.Draw(txt_layer)
+    tb = tdraw.textbbox((0, 0), title_txt, font=f_big)
+    tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    tx = (W - tw) // 2 - tb[0]
+    ty = round(H * 0.115) - tb[1]
+    # Rich poster teal/cobalt or user/auto accent
+    title_rgb = accent if accent != (217, 56, 41) else (24, 128, 152)
+    tdraw.text((tx, ty), title_txt, font=f_big, fill=(*title_rgb, 232))
+
+    # Mask giant title behind foreground subjects in upper frame
+    bg_mask = _sky_background_mask(np.asarray(canvas, dtype=np.float32), top_frac=0.46)
+    txt_arr = np.asarray(txt_layer, dtype=np.float32)
+    txt_alpha = (txt_arr[..., 3] / 255.0) * bg_mask
+    base_arr = np.asarray(canvas, dtype=np.float32)
+    # Slight multiply + alpha blend so text feels printed into the sky
+    blended = base_arr * (1.0 - txt_alpha[..., None]) + txt_arr[..., :3] * txt_alpha[..., None]
+    canvas = Image.fromarray(np.clip(blended, 0, 255).round().astype(np.uint8))
+
+    # Kicker line above the giant title (like "Into The")
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    kicker_txt = kicker.strip() or "Into The"
+    f_kick = pick_font("serif_italic", round(W * 0.048))
+    kb = odraw.textbbox((0, 0), kicker_txt, font=f_kick)
+    kw = kb[2] - kb[0]
+    kx = W - pad_x - kw - round(W * 0.01)
+    ky = round(H * 0.052)
+    odraw.text((kx + 2, ky + 2), kicker_txt, font=f_kick, fill=(255, 255, 255, 130))
+    odraw.text((kx, ky), kicker_txt, font=f_kick, fill=(22, 32, 42, 235))
+
+    # Subtle bottom-right / side editorial caption & tag with soft readability shadow
+    f_sub = pick_font("sans", round(W * 0.023))
+    f_tag = pick_font("mono_bold", round(W * 0.020))
+    sub_lines = wrap_text(odraw, subtitle, f_sub, round(W * 0.44))
+    sy = H - round(H * 0.055) - len(sub_lines[:2]) * round(W * 0.030)
+    for ln in sub_lines[:2]:
+        odraw.text((pad_x + 1, sy + 1), ln, font=f_sub, fill=(0, 0, 0, 170))
+        odraw.text((pad_x, sy), ln, font=f_sub, fill=(250, 248, 242, 245))
+        sy += round(W * 0.030)
+
+    # Vertical/right accent tag pill
+    tag_txt = f" {tag.upper()} "
+    tgb = odraw.textbbox((0, 0), tag_txt, font=f_tag)
+    tgw, tgh = tgb[2] - tgb[0], tgb[3] - tgb[1]
+    tx0 = W - pad_x - tgw - 14
+    ty0 = H - round(H * 0.055) - tgh - 12
+    odraw.rectangle([tx0, ty0, tx0 + tgw + 14, ty0 + tgh + 12], fill=(*accent, 230))
+    alum = 0.2126 * accent[0] + 0.7152 * accent[1] + 0.0722 * accent[2]
+    tfill = (15, 15, 15, 255) if alum > 140 else (248, 246, 240, 255)
+    odraw.text((tx0 + 7, ty0 + 5), tag_txt, font=f_tag, fill=tfill)
+
+    return Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+
+
 RENDERERS = {
     "swiss": render_swiss,
     "japanese": render_japanese,
     "bauhaus": render_bauhaus,
     "editorial": render_editorial,
     "zine": render_zine,
+    "cover": render_cover,
 }
 
 
@@ -525,13 +648,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Create editorial & poster designs around a photo.")
     parser.add_argument("image", help="Path to source image.")
     parser.add_argument("--out", required=True, help="Output JPG path.")
-    parser.add_argument("--style", choices=sorted(RENDERERS.keys()), default="swiss", help="Design style.")
+    parser.add_argument("--style", choices=sorted(RENDERERS.keys()), default="zine", help="Design style (default: zine).")
     parser.add_argument("--ratio", choices=("1:1", "4:5"), default="1:1", help="Instagram aspect ratio.")
     parser.add_argument("--theme", choices=("light", "dark"), default="light", help="Canvas theme.")
     parser.add_argument("--title", default="UNTITLED MOMENT", help="Main poster headline.")
     parser.add_argument("--subtitle", default="Captured on location — quiet light and geometry.", help="Subtitle text.")
     parser.add_argument("--tag", default="NO. 01", help="Short metadata/edition tag.")
     parser.add_argument("--accent", default="auto", help="Accent color (#RRGGBB) or 'auto'.")
+    parser.add_argument("--kicker", default="", help="Optional small italic lead-in above title (cover style).")
     parser.add_argument("--grain", type=float, default=0.35, help="Subtle paper/film grain (0.0-1.0).")
     args = parser.parse_args()
 
@@ -557,6 +681,8 @@ def main() -> None:
         }
         if args.style == "japanese":
             kwargs["accent_explicit"] = (args.accent != "auto")
+        if args.style == "cover":
+            kwargs["kicker"] = args.kicker
         result = RENDERERS[args.style](**kwargs)
         result = add_subtle_grain(result, max(0.0, min(1.0, args.grain)))
         result.save(out, "JPEG", quality=95, subsampling=0)
