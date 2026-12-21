@@ -1,13 +1,13 @@
 ---
 name: insta-crop
 description: >-
-  Analyzes wide DSLR or high-resolution photos and extracts diverse,
-  platform-ready crops with configurable goals (platform, aspect ratio,
-  subject priority, and crop count). Uses sensible defaults such as 4:5 for
-  feed portraits, 1:1 for flexible feed posts, and 9:16 for Stories. Uses a
-  coordinate-grid preview for accurate framing, exports full-resolution crops
-  with an annotated overview image, and writes tailored captions/copy and tags
-  for the target platform.
+  Analyzes photos (portraits, groups, pets, food, products, architecture,
+  documents, screenshots, and landscapes) and extracts diverse, platform-ready
+  crops with configurable goals (platform, aspect ratio, subject priority, and
+  crop count). Uses sensible defaults such as 4:5 for feed portraits, 1:1 for
+  flexible feed posts, and 9:16 for Stories. Uses a coordinate-grid preview for
+  accurate framing, exports full-resolution crops with an annotated overview
+  image, and writes tailored captions/copy and tags for the target platform.
 ---
 
 # Insta Crop
@@ -43,7 +43,7 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
 
 2. **Inspect the gridded preview**
    Call `read_file` on `<OUT_DIR>/grid_preview.jpg`. Look carefully at:
-   - **Subject priority & depth layers** — prioritize the user's requested subject (or the strongest focal point, peaks, mist, ridges, reflections, architecture, wildlife, or people).
+   - **Subject priority & framing rules** — prioritize the user's requested subject (or the strongest focal point) and apply the **Subject-Specific Framing Rules** below for the detected photo type.
    - **Composition** — rule of thirds, leading lines, symmetry, negative space (especially for Stories/overlay-friendly crops), and atmospheric layering.
    - **Distractions to crop out** — edge twigs/branches, stray wires, utility/cell towers, awkward partial buildings, real-world table edges, heavy vignetting.
    - **Diversity** — pick the requested **crop count** (`3–5` by default) of genuinely distinct compositions (e.g., a balanced hero frame, a tight storytelling vignette, and a minimalist/moody crop) rather than nearly identical boxes.
@@ -80,6 +80,20 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    - A concise, relevant set of **hashtags or tags** (8–12 tags for Instagram/social, or platform-appropriate tags/keywords).
 
    Offer to nudge/adjust any crop, change the platform, aspect ratio (`4:5` feed portrait, `1:1` flexible feed, `9:16` Story), subject priority, or crop count.
+
+## Subject-Specific Framing Rules
+
+Apply the rules matching the photo type:
+
+- **Portraits**: Preserve comfortable headroom above the hair or hat (never clip the top of the head or chin); place eyes near the upper third; avoid cropping directly on joints (neck, elbows, wrists, knees) and leave breathing room in the direction of gaze.
+- **Groups**: Keep every group member intact without clipping outer faces, shoulders, or arms; maintain balanced headroom across the tallest and shortest people; favor wider or balanced framing (`1:1`, `4:5`, `16:9`) over tight crops that split the group.
+- **Pets**: Keep ears, whiskers, and paws intact unless framing an intentional tight eye/nose closeup; anchor focus on the eyes and leave space in the direction the pet is looking or moving.
+- **Food**: Showcase the hero dish, texture, and garnish; crop out distracting table edges, stray napkins, or half-cut utensils; keep plates or bowls cleanly contained or intentionally anchored at a corner.
+- **Products**: Keep the entire product and any key labels, logos, or packaging text unclipped and readable; leave clean margins (and extra negative space if text overlays or callouts are planned).
+- **Architecture**: Align with strong vertical/horizontal lines, symmetry, and leading geometry; avoid awkwardly slicing spires, arches, or rooflines; remove edge clutter such as stray poles, wires, or partial signs.
+- **Documents**: Keep all text, headings, tables, margins, and signatures completely inside the crop with comfortable padding; never cut through lines of text; prioritize legibility over tight aesthetic cropping.
+- **Screenshots**: Preserve complete UI context, headings, controls, and readable text; avoid slicing through text lines, icons, or card borders; trim away unrelated browser chrome, desktop clutter, or excess whitespace.
+- **Landscapes**: Emphasize depth layers (foreground, midground, sky/peaks), keep horizons level on an upper or lower third, and crop out edge twigs, utility towers, or heavy vignetting.
 
 ## Guidelines
 
