@@ -36,6 +36,10 @@ Applies natural dehaze, highlight recovery, S-curve contrast, selective HSL colo
 - Presets: `auto`, `wildlife`, `landscape`, `portrait`, `urban`, `bw`
 - Adjustable `--strength` (`0.0–1.5`)
 
+### 3. `insta-design` — Editorial & Poster Design
+Turns any photo into a **1080×1080** (`1:1`) or **1080×1350** (`4:5`) graphic-design post with curated typography, auto-extracted accent colors, and subtle paper grain.
+- Styles: `swiss`, `japanese`, `bauhaus`, `editorial`, `zine`
+
 ## Prerequisites
 
 - **Python 3.9+**

@@ -1,14 +1,14 @@
 {
   "name": "insta-crop",
   "displayName": "Insta Crop",
-  "description": "Finds diverse, Instagram-worthy crops inside wide DSLR photos, exports full-resolution images with an annotated overview, applies Lightroom-style auto-enhancement presets, and writes tailored captions and hashtags for each crop.",
-  "version": "1.1.0",
+  "description": "Finds diverse, Instagram-worthy crops inside wide DSLR photos, applies Lightroom-style auto-enhancement presets, creates Swiss/Japanese/Bauhaus editorial poster designs with custom typography, and writes tailored captions and hashtags.",
+  "version": "1.2.0",
   "author": "praveenax",
   "repository": "https://github.com/praveenax/Insta-Crop",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Find the best 1:1 Instagram crops in this photo with captions and hashtags",
     "Apply Lightroom-style auto-enhancement to this photo with a before/after preview",
-    "Extract 4:5 portrait compositions from this DSLR landscape"
+    "Turn this photo into a Swiss or Japanese minimalist poster design for Instagram"
   ]
 }
