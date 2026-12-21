@@ -46,6 +46,9 @@ Adds directional panning motion blur (`--level 0` to `5`) to the background whil
 ### 5. `insta-filters` — Selective Instagram Color & Film Filters (`whole | subject | background`)
 10 curated color grades (`golden_hour`, `teal_orange`, `kodak_portra`, `moody_dark`, `fuji_velvia`, `nordic_cool`, `vintage_fade`, `cyber_neon`, `monochrome_noir`, `warm_latte`) that can target the entire photo, only the subject, or only the background (for Color Pop isolation).
 
+### 6. `insta-composite` — Multi-Photo Editorial Posters (2–6 Photos)
+Combines multiple selected photos or crops into a single `1:1`, `4:5`, or `9:16` poster across 5 layouts: `hero_strip`, `grid`, `magazine`, `filmstrip`, and `scrapbook`.
+
 ## Prerequisites
 
 - **Python 3.9+**
