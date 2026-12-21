@@ -551,6 +551,7 @@ def render_cover(
     accent: tuple[int, int, int],
     dark: bool,
     kicker: str = "",
+    notes: str = "",
 ) -> Image.Image:
     """Depth-layered travel/editorial magazine cover (like classic Tokyo poster covers):
     oversized display typography tucked behind foreground subjects in the upper frame,
@@ -610,6 +611,15 @@ def render_cover(
     odraw.text((kx + 2, ky + 2), kicker_txt, font=f_kick, fill=(255, 255, 255, 130))
     odraw.text((kx, ky), kicker_txt, font=f_kick, fill=(22, 32, 42, 235))
 
+    # Optional trendy magazine micro-copy block in the upper-left / open sky area
+    f_micro = pick_font("mono", round(W * 0.017))
+    top_notes = [line.strip() for line in notes.split("|") if line.strip()] if notes else []
+    ny = round(H * 0.050)
+    for ln in top_notes[:3]:
+        odraw.text((pad_x + 1, ny + 1), ln.upper(), font=f_micro, fill=(255, 255, 255, 110))
+        odraw.text((pad_x, ny), ln.upper(), font=f_micro, fill=(28, 36, 44, 215))
+        ny += round(W * 0.024)
+
     # Subtle bottom-right / side editorial caption & tag with soft readability shadow
     f_sub = pick_font("sans", round(W * 0.023))
     f_tag = pick_font("mono_bold", round(W * 0.020))
@@ -656,6 +666,7 @@ def main() -> None:
     parser.add_argument("--tag", default="NO. 01", help="Short metadata/edition tag.")
     parser.add_argument("--accent", default="auto", help="Accent color (#RRGGBB) or 'auto'.")
     parser.add_argument("--kicker", default="", help="Optional small italic lead-in above title (cover style).")
+    parser.add_argument("--notes", default="", help="Optional pipe-separated micro-copy lines for open sky area (cover style).")
     parser.add_argument("--grain", type=float, default=0.35, help="Subtle paper/film grain (0.0-1.0).")
     args = parser.parse_args()
 
@@ -683,6 +694,7 @@ def main() -> None:
             kwargs["accent_explicit"] = (args.accent != "auto")
         if args.style == "cover":
             kwargs["kicker"] = args.kicker
+            kwargs["notes"] = args.notes
         result = RENDERERS[args.style](**kwargs)
         result = add_subtle_grain(result, max(0.0, min(1.0, args.grain)))
         result.save(out, "JPEG", quality=95, subsampling=0)
