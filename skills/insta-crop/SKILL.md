@@ -2,15 +2,17 @@
 name: insta-crop
 description: >-
   Analyzes wide DSLR or high-resolution photos and extracts diverse,
-  Instagram-worthy crops (default 1:1 square; also supports 4:5, 9:16, etc.).
-  Uses a coordinate-grid preview for accurate framing, exports full-resolution
-  crops with an annotated overview image, and suggests tailored Instagram
-  captions and hashtags for each crop.
+  platform-ready crops with configurable goals (platform, aspect ratio,
+  subject priority, and crop count). Uses sensible defaults such as 4:5 for
+  feed portraits, 1:1 for flexible feed posts, and 9:16 for Stories. Uses a
+  coordinate-grid preview for accurate framing, exports full-resolution crops
+  with an annotated overview image, and writes tailored captions/copy and tags
+  for the target platform.
 ---
 
 # Insta Crop
 
-Find and export the best Instagram-worthy compositions hidden inside a large DSLR or high-resolution photo, complete with tailored captions and hashtags.
+Find and export the best compositions hidden inside a large DSLR or high-resolution photo, tailored to a configurable publishing goal (platform, aspect ratio, subject priority, and crop count) with platform-ready captions and tags.
 
 ## Prerequisites
 
@@ -18,27 +20,41 @@ Find and export the best Instagram-worthy compositions hidden inside a large DSL
 
 Resolve the helper script path relative to this `SKILL.md` file: `./scripts/insta_crop.py`.
 
+## Goal Configuration
+
+Before selecting crops, establish the **target goal** from the user's prompt. If the user specifies any of these parameters (or asks to configure them), honor or ask to clarify them; otherwise apply sensible defaults and note what you chose:
+
+- **Platform** (default: `Instagram`): e.g., Instagram, TikTok, X/Twitter, LinkedIn, Pinterest, YouTube, or general web/print. Determines caption style, hashtag/tag conventions, and safe-zone/resolution guidance.
+- **Aspect Ratio** (default by format/scene):
+  - `4:5` for feed portraits (vertical subjects, people, tall architecture, maximizing feed real estate)
+  - `1:1` for flexible feed posts (balanced square compositions, carousels, or mixed scenes)
+  - `9:16` for Stories, Reels, or vertical full-screen formats
+  - Also supports `16:9`, `3:2`, `2:3`, or per-crop `"ratio"` overrides in `crops.json`.
+- **Subject Priority** (default: strongest natural focal point & depth layers): e.g., people/faces, wildlife, architecture/geometry, product detail, landscape atmosphere, or leaving negative space for text overlays.
+- **Crop Count** (default: `3–5`): Exact number of distinct compositions to extract when specified, or `3–5` varied options by default.
+
 ## Workflow
 
-1. **Generate a coordinate-grid preview**
-   Run the helper script to inspect dimensions and create a gridded preview so coordinates are accurate:
+1. **Confirm goal & generate a coordinate-grid preview**
+   Note the active goal settings (platform, aspect ratio, subject priority, crop count) — or ask the user if they want to specify them when their request is open-ended — and run the helper script to inspect dimensions and create a gridded preview:
    ```bash
    python "<SKILL_DIR>/scripts/insta_crop.py" grid "<INPUT_IMAGE>" --out "<OUT_DIR>/grid_preview.jpg"
    ```
 
 2. **Inspect the gridded preview**
    Call `read_file` on `<OUT_DIR>/grid_preview.jpg`. Look carefully at:
-   - **Strong subjects & depth layers** (peaks, mist, ridges, reflections, trees, paths, architecture, wildlife, miniature scenes).
-   - **Composition** (rule of thirds, leading lines, symmetry, negative space, atmospheric layering).
-   - **Distractions to crop out** (edge twigs/branches, stray wires, utility/cell towers, awkward partial buildings, real-world table edges, heavy vignetting).
-   - **Diversity** — pick 3–5 genuinely distinct compositions (e.g., a balanced hero frame, a tight storytelling vignette, and a minimalist/moody crop) rather than nearly identical boxes.
-   - **Target aspect ratio** — default to `1:1` unless the user specifies another ratio (`4:5`, `9:16`, `16:9`, etc.).
+   - **Subject priority & depth layers** — prioritize the user's requested subject (or the strongest focal point, peaks, mist, ridges, reflections, architecture, wildlife, or people).
+   - **Composition** — rule of thirds, leading lines, symmetry, negative space (especially for Stories/overlay-friendly crops), and atmospheric layering.
+   - **Distractions to crop out** — edge twigs/branches, stray wires, utility/cell towers, awkward partial buildings, real-world table edges, heavy vignetting.
+   - **Diversity** — pick the requested **crop count** (`3–5` by default) of genuinely distinct compositions (e.g., a balanced hero frame, a tight storytelling vignette, and a minimalist/moody crop) rather than nearly identical boxes.
+   - **Target aspect ratio** — use the configured ratio (`4:5` for feed portraits, `1:1` for flexible feed posts, `9:16` for Stories, or the user's custom ratio).
 
 3. **Cut exact full-resolution crops & overview**
-   Write a JSON array of normalized `[0.0–1.0]` boxes (`x`, `y` = top-left, `w`, `h` = size; the script automatically enforces the exact target aspect ratio centered on each box and clamps to image bounds) and run:
+   Write a JSON array of normalized `[0.0–1.0]` boxes (`x`, `y` = top-left, `w`, `h` = size, plus optional per-entry `"ratio"`; the script automatically enforces the exact target aspect ratio centered on each box and clamps to image bounds) and run:
    ```bash
-   python "<SKILL_DIR>/scripts/insta_crop.py" crop "<INPUT_IMAGE>" --ratio 1:1 --out-dir "<OUT_DIR>" --spec-file "<OUT_DIR>/crops.json"
+   python "<SKILL_DIR>/scripts/insta_crop.py" crop "<INPUT_IMAGE>" --ratio 4:5 --out-dir "<OUT_DIR>" --spec-file "<OUT_DIR>/crops.json"
    ```
+   *(Replace `4:5` with the active target aspect ratio, e.g. `1:1` or `9:16`.)*
    Example `crops.json`:
    ```json
    [
@@ -55,19 +71,19 @@ Resolve the helper script path relative to this `SKILL.md` file: `./scripts/inst
    ```
 
 4. **Verify results visually**
-   Call `read_file` on `overview.jpg` and each exported crop JPG to confirm no distracting edges crept in, sharpness holds up, and the framing looks genuinely post-worthy. If any box is slightly off, tweak `crops.json` and re-run step 3.
+   Call `read_file` on `overview.jpg` and each exported crop JPG to confirm no distracting edges crept in, sharpness holds up, and the framing matches the configured subject priority and aspect ratio. If any box is slightly off, tweak `crops.json` and re-run step 3.
 
-5. **Present the results (with captions & hashtags)**
-   Share clickable links to `overview.jpg` and each exported crop. For **each** crop, include:
-   - Pixel dimensions, aesthetic score, and why the framing works on Instagram.
-   - A tailored **Instagram caption** matching that specific crop's mood and subject (avoid generic clichés; keep it natural and post-ready).
-   - A concise, relevant set of **hashtags** (8–12 tags mixing broad + niche photography/scene tags).
+5. **Present the results (with platform-tailored captions & tags)**
+   Share clickable links to `overview.jpg` and each exported crop, and summarize the goal parameters used. For **each** crop, include:
+   - Pixel dimensions, aspect ratio, aesthetic score, and why the framing works for the target platform and subject priority.
+   - A tailored **caption / post copy** matching that specific crop's mood, subject, and target platform (avoid generic clichés; keep it natural and post-ready).
+   - A concise, relevant set of **hashtags or tags** (8–12 tags for Instagram/social, or platform-appropriate tags/keywords).
 
-   Offer to nudge/adjust any crop, tweak captions (e.g., for a specific location or tone), or try another aspect ratio (e.g., `4:5` portrait or `9:16` story).
+   Offer to nudge/adjust any crop, change the platform, aspect ratio (`4:5` feed portrait, `1:1` flexible feed, `9:16` Story), subject priority, or crop count.
 
 ## Guidelines
 
 - Always keep aspect ratio exact — the script handles aspect ratio enforcement and bounds clamping using normalized coordinates.
-- Flag any crop smaller than `1080px` on its short side (still export it, just warn the user it is below Instagram's native 1080px width).
+- Flag any crop smaller than `1080px` on its short side (still export it, just warn the user it is below standard high-res social feed width).
 - Preserve maximum resolution from the source file; never upscale artificially.
 - Respect EXIF orientation (handled automatically by the script).
