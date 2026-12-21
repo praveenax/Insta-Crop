@@ -45,14 +45,19 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    Call `read_file` on `<OUT_DIR>/grid_preview.jpg`. Look carefully at:
    - **Subject priority & framing rules** — prioritize the user's requested subject (or the strongest focal point) and apply the **Subject-Specific Framing Rules** below for the detected photo type.
    - **Composition** — rule of thirds, leading lines, symmetry, negative space (especially for Stories/overlay-friendly crops), and atmospheric layering.
-   - **Distractions to crop out** — edge twigs/branches, stray wires, utility/cell towers, awkward partial buildings, real-world table edges, heavy vignetting.
+   - **Distractions & crowded-scene checks** — watch for and flag:
+     - **Clipped people** (partial bystanders, cut-off limbs, shoulders, or heads at frame edges).
+     - **Awkward edge cuts** (half-sliced signs, furniture, vehicles, or architectural elements).
+     - **Distracting foreground objects** (rails, posts, barriers, twigs, stray wires, utility/cell towers, table edges, heavy vignetting).
+     - **Cramped framing** (crops that technically contain the subject but feel tight or suffocated without breathing room).
+     - Note when foreground elements (such as a railing or post) could be either **intentional environmental context** or **unwanted clutter** depending on the user's preference.
    - **Quality-gated diversity** — identify meaningfully different compositions (e.g., a balanced hero frame, a tight storytelling vignette, or a minimalist/negative-space crop) rather than nearly identical boxes. **Do not force 3–5 crops** if the image only supports 1 or 2 strong ones (such as a tight portrait, single product, document, or screenshot).
    - **Target aspect ratio** — use the configured ratio (`4:5` for feed portraits, `1:1` for flexible feed posts, `9:16` for Stories, or the user's custom ratio).
 
 3. **Propose compositions & explain trade-offs (before export)**
    Separate **crop selection** from **crop export**:
    - Briefly propose the candidate compositions you found, noting how each differs in framing and intent.
-   - **Explain the trade-offs** for each candidate (e.g., wider context vs. tighter subject impact, background clutter removed vs. breathing room lost, resolution/pixel budget vs. tight zoom, or overlay space vs. subject scale).
+   - **Explain the trade-offs** for each candidate (e.g., wider context vs. tighter subject impact, foreground elements like rails/posts kept as environmental context vs. removed as clutter, breathing room vs. tight zoom, resolution/pixel budget, or overlay space vs. subject scale). Flag any crowded-scene compromises (clipped bystanders, awkward edge cuts, or cramped margins).
    - Select **the strongest set** (whether 1, 2, or up to the target crop count) to export. If the user asked to review candidates first or the choices involve a clear creative fork, let them confirm before exporting; otherwise proceed to export the strongest set.
 
 4. **Export exact full-resolution crops & overview**
@@ -76,12 +81,15 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    ]
    ```
 
-5. **Verify results visually**
-   Call `read_file` on `overview.jpg` and each exported crop JPG to confirm no distracting edges crept in, sharpness holds up, and the framing matches the configured subject priority and aspect ratio. If any box is slightly off, tweak `crops.json` and re-run step 4.
+5. **Verify results visually & check quality/resolution**
+   Call `read_file` on `overview.jpg` and each exported full-resolution crop JPG to confirm no distracting edges, clipped people, or cramped margins crept in, and that the framing matches the configured subject priority and aspect ratio. If any box is slightly off, tweak `crops.json` and re-run step 4.
+   - **Resolution & platform fit**: Compare `ORIGINAL_SIZE` (from step 1) and each crop's `crop_size` / `saved_size` against the target platform's recommended dimensions (e.g., `>= 1080px` short side for Instagram feeds, `1080×1920` for Stories/Reels).
+   - **Honest sharpness reporting**: Do **not** describe a crop as "sharp" unless you have actually inspected that exported crop at useful magnification (viewing the exported crop itself, not just `grid_preview.jpg` or `overview.jpg`).
 
 6. **Present the results (with platform-tailored captions & tags)**
-   Share clickable links to `overview.jpg` and each exported crop, and summarize the goal parameters used and any trade-offs behind the final set. For **each** crop, include:
-   - Pixel dimensions, aspect ratio, aesthetic score, and why the framing works for the target platform and subject priority.
+   Share clickable links to `overview.jpg` and each exported crop. Summarize the goal parameters used, the **source image dimensions**, and any crowded-scene trade-offs behind the final set. For **each** crop, include:
+   - **Crop dimensions**, aspect ratio, **whether it meets the requested platform's size requirements** (flagging any undersized crops), aesthetic score, and why the framing works for the target platform and subject priority.
+   - Only comment on sharpness/detail if verified on the exported crop at useful magnification.
    - A tailored **caption / post copy** matching that specific crop's mood, subject, and target platform (avoid generic clichés; keep it natural and post-ready).
    - A concise, relevant set of **hashtags or tags** (8–12 tags for Instagram/social, or platform-appropriate tags/keywords).
 
@@ -104,6 +112,7 @@ Apply the rules matching the photo type:
 ## Guidelines
 
 - Always keep aspect ratio exact — the script handles aspect ratio enforcement and bounds clamping using normalized coordinates.
-- Flag any crop smaller than `1080px` on its short side (still export it, just warn the user it is below standard high-res social feed width).
+- Always report **source dimensions**, **crop dimensions**, and **platform size compliance** (flag any crop smaller than `1080px` on its short side—still export it, just warn the user it is below standard high-res social feed width, or below the target platform's recommended size).
+- Never claim a crop is "sharp" unless you inspected the exported crop at useful magnification; if only viewed at preview scale, omit sharpness claims or note that detail was not inspected at full scale.
 - Preserve maximum resolution from the source file; never upscale artificially.
 - Respect EXIF orientation (handled automatically by the script).
