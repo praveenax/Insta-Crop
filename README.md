@@ -56,18 +56,22 @@ Supports `1:1`, `4:5`, and Story-safe `9:16` with Google Fonts (`Bebas Neue`, `P
 | :---: | :---: |
 | ![Cover Behind Subject](assets/demo/design_cover.jpg) | ![Kinetic Typography](assets/demo/design_kinetic.jpg) |
 
-| `movie` (Cinema Letterbox) | `artdeco` (Gold Geometric) |
-| :---: | :---: |
-| ![Movie Poster](assets/demo/design_movie.jpg) | ![Art Deco Poster](assets/demo/design_artdeco.jpg) |
+| `movie` (Cinema Letterbox) | `artdeco` (Gold Geometric) | `swiss` (`--theme dark`) |
+| :---: | :---: | :---: |
+| ![Movie Poster](assets/demo/design_movie.jpg) | ![Art Deco Poster](assets/demo/design_artdeco.jpg) | ![Swiss Dark Poster](assets/demo/design_swiss_dark.jpg) |
 
 ---
 
 ### 6. `insta-composite` — Multi-Photo Editorial Posters (2–6 Photos)
-Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_strip`, `grid`, `magazine`, `filmstrip`, `scrapbook`):
+Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_strip`, `grid`, `magazine`, `filmstrip`, `scrapbook`) in `light` or `dark` theme:
 
 | `hero_strip` | `filmstrip` (Contact Sheet) | `scrapbook` |
 | :---: | :---: | :---: |
 | ![Flamingo Hero Strip](assets/demo/composite_hero_strip.jpg) | ![Flamingo Contact Sheet](assets/demo/composite_filmstrip.jpg) | ![Flamingo Scrapbook](assets/demo/composite_scrapbook.jpg) |
+
+| `grid` (Light) | `grid` (`--theme dark`) | `magazine` (Spread) |
+| :---: | :---: | :---: |
+| ![Flamingo Grid Light](assets/demo/composite_grid.jpg) | ![Flamingo Grid Dark](assets/demo/composite_grid_dark.jpg) | ![Flamingo Magazine Spread](assets/demo/composite_magazine.jpg) |
 
 ---
 
