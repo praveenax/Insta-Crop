@@ -53,7 +53,8 @@ def load_image(path: Path, preserve_metadata: bool = False) -> Image.Image | tup
 
 
 def sanitize_filename(name: str) -> str:
-    cleaned = name.strip().replace("\\", "_").replace("/", "_").replace("..", "_")
+    cleaned = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in name.strip())
+    cleaned = cleaned.replace("..", "_").strip(" .")
     return cleaned or "crop"
 
 
@@ -124,6 +125,8 @@ def cmd_grid(args: argparse.Namespace) -> None:
     draw.text((8, 5), "0.0", fill=(255, 220, 100, 240), font=font)
 
     combined = Image.alpha_composite(preview, overlay).convert("RGB")
+    if out.resolve() == src.resolve() or (out.exists() and out.samefile(src)):
+        raise ValueError("Grid output would overwrite the source image.")
     combined.save(out, "JPEG", quality=92)
     print(f"ORIGINAL_SIZE={orig_w}x{orig_h}")
     print(f"PREVIEW_SIZE={prev_w}x{prev_h}")
@@ -217,6 +220,11 @@ def cmd_crop(args: argparse.Namespace) -> None:
     save_kwargs.update(meta)
 
     results = []
+    planned = []
+    overview_path = out_dir / "overview.jpg"
+    used_paths = {overview_path.resolve()}
+    if overview_path.resolve() == src.resolve() or (overview_path.exists() and overview_path.samefile(src)):
+        raise ValueError("Overview output would overwrite the source image.")
     for idx, entry in enumerate(crops, start=1):
         name = sanitize_filename(str(entry.get("name", f"crop_{idx}")).replace(" ", "_"))
         ratio_str = str(entry.get("ratio", default_ratio))
@@ -230,19 +238,6 @@ def cmd_crop(args: argparse.Namespace) -> None:
             img_h,
             target_ratio,
         )
-        left, top, right, bottom = box
-        cw, ch = right - left, bottom - top
-
-        crop_im = im.crop(box)
-        if args.resize_ig and min(cw, ch) > args.resize_ig:
-            if target_ratio <= 1.0:
-                new_w = args.resize_ig
-                new_h = round(new_w / target_ratio)
-            else:
-                new_h = args.resize_ig
-                new_w = round(new_h * target_ratio)
-            crop_im = crop_im.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
         custom_fn = entry.get("filename")
         if custom_fn:
             base_name = sanitize_filename(Path(str(custom_fn)).stem)
@@ -256,6 +251,27 @@ def cmd_crop(args: argparse.Namespace) -> None:
                 )
             )
         out_path = out_dir / f"{base_name}.{ext}"
+        resolved = out_path.resolve()
+        if resolved == src.resolve() or (out_path.exists() and out_path.samefile(src)):
+            raise ValueError(f"Crop output would overwrite the source image: {out_path}")
+        if resolved in used_paths:
+            raise ValueError(f"Duplicate crop or reserved output filename: {out_path.name}")
+        used_paths.add(resolved)
+        planned.append((idx, entry, name, ratio_str, target_ratio, box, out_path))
+
+    for idx, entry, name, ratio_str, target_ratio, box, out_path in planned:
+        left, top, right, bottom = box
+        cw, ch = right - left, bottom - top
+        crop_im = im.crop(box)
+        if args.resize_ig and min(cw, ch) > args.resize_ig:
+            if target_ratio <= 1.0:
+                new_w = args.resize_ig
+                new_h = round(new_w / target_ratio)
+            else:
+                new_h = args.resize_ig
+                new_w = round(new_h * target_ratio)
+            crop_im = crop_im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
         crop_im.save(out_path, pil_fmt, **save_kwargs)
 
         color = PALETTE[(idx - 1) % len(PALETTE)]
@@ -271,7 +287,7 @@ def cmd_crop(args: argparse.Namespace) -> None:
         draw.rectangle([bx, by, bx + tw + 12, by + th + 10], fill=color)
         draw.text((bx + 6, by + 4), badge_text, fill=(255, 255, 255), font=font)
 
-        ig_ok = min(cw, ch) >= 1080
+        ig_ok = min(crop_im.size) >= 1080
         results.append({
             "index": idx,
             "name": name,
@@ -288,7 +304,6 @@ def cmd_crop(args: argparse.Namespace) -> None:
             "path": str(out_path),
         })
 
-    overview_path = out_dir / "overview.jpg"
     overview.save(overview_path, "JPEG", quality=92)
 
     print(f"OVERVIEW_PATH={overview_path}")

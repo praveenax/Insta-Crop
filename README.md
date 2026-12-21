@@ -49,7 +49,7 @@ Directional panning motion blur (`--level 0` to `5`) behind a sharp hero subject
 ---
 
 ### 5. `insta-design` — Editorial & Poster Design (14 Styles + `--pack`)
-Supports `1:1`, `4:5`, and Story-safe `9:16` with Google Fonts (`Bebas Neue`, `Playfair Display`, `Syne`, `Inter`, `EB Garamond`, `JetBrains Mono`), accent modes (`auto`, `vibrant`, `muted`, `monochrome`), and `--pack` mode:
+Supports `1:1`, `4:5`, and story-format `9:16` with locally installed fonts (e.g. `Bebas Neue`, `Playfair Display`, `Syne`, `Inter`, `EB Garamond`, `JetBrains Mono`), accent modes (`auto`, `vibrant`, `muted`, `monochrome`), and `--pack` mode:
 - **Styles:** `zine` (default), `cover` (behind-subject typography), `kinetic`, `luxury`, `retro`, `gradient`, `movie`, `duotone`, `split`, `artdeco`, `swiss`, `japanese`, `bauhaus`, `editorial`
 
 | `cover` (Behind-Subject) | `kinetic` (Overlapping Type) |
@@ -63,7 +63,7 @@ Supports `1:1`, `4:5`, and Story-safe `9:16` with Google Fonts (`Bebas Neue`, `P
 ---
 
 ### 6. `insta-composite` — Multi-Photo Editorial Posters (2–6 Photos)
-Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_strip`, `grid`, `magazine`, `filmstrip`, `scrapbook`) in `light` or `dark` theme:
+Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_strip`, `grid`, `magazine`, `filmstrip`, `scrapbook`) in `light` or `dark` theme (filmstrip is always dark). `grid` accepts up to 6 photos, `hero_strip` up to 5, and the other layouts up to 4:
 
 | `hero_strip` | `filmstrip` (Contact Sheet) | `scrapbook` |
 | :---: | :---: | :---: |
@@ -78,10 +78,12 @@ Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_s
 ## Prerequisites
 
 - **Python 3.9+**
-- **Pillow** and **NumPy**:
+- **Pillow 10.1+** and **NumPy**:
   ```bash
-  pip install Pillow numpy
+  python -m pip install -r requirements.txt
   ```
+
+Design and composite render offline. For a specific typeface, install it locally or pass a `.ttf` path to `insta-design`. Selective filters and motion blur use soft subject masks, not precise cutouts.
 
 ## Installation
 
@@ -107,6 +109,10 @@ Copy any folder from `skills/` into your agent's skills directory:
 - *"Add level 3 panning motion blur behind the sailboat"*
 - *"Create a 5-style design pack or a behind-subject cover poster"*
 - *"Combine these 4 flamingo crops into a filmstrip contact sheet"*
+
+## Tests
+
+After installing dependencies, run `python -m unittest discover -s tests -v`. Tests use temporary images and do not require network access.
 
 ## License
 

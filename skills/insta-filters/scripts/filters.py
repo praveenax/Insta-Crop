@@ -9,6 +9,7 @@ optional BEFORE/AFTER comparison image.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -41,10 +42,16 @@ def get_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 def parse_subject(spec: str) -> tuple[float, float, float, float] | None:
     if not spec.strip():
         return None
-    parts = [float(p.strip()) for p in spec.split(",")]
-    if len(parts) != 4:
-        raise ValueError("Invalid --subject format. Expected x,y,w,h in [0..1].")
-    return parts[0], parts[1], parts[2], parts[3]
+    message = "--subject expects normalized x,y,w,h in 0..1 inside the image; did you pass pixels?"
+    try:
+        x, y, w, h = (float(part) for part in spec.split(","))
+    except ValueError:
+        raise ValueError(message) from None
+    if (not all(math.isfinite(v) for v in (x, y, w, h))
+            or not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1)
+            or x + w > 1.0 + 1e-9 or y + h > 1.0 + 1e-9):
+        raise ValueError(message)
+    return x, y, w, h
 
 
 def build_subject_mask(
@@ -192,6 +199,15 @@ def save_comparison(before: Image.Image, after: Image.Image, out_path: Path, lab
     comp.save(out_path, "JPEG", quality=93)
 
 
+def check_output_paths(inputs, outputs):
+    used = list(inputs)
+    for out in outputs:
+        if any(out.resolve() == other.resolve() or
+               (out.exists() and other.exists() and out.samefile(other)) for other in used):
+            raise ValueError(f"Output collides with an input or another output: {out}")
+        used.append(out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Instagram-style selective color & film filters.")
     parser.add_argument("image", help="Path to source image.")
@@ -204,7 +220,7 @@ def main() -> None:
         help="Apply filter to whole image, only subject, or only background (default: whole).",
     )
     parser.add_argument("--strength", type=float, default=1.0, help="Filter intensity 0.0-1.5 (default: 1.0).")
-    parser.add_argument("--subject", default="", help="Normalized subject box x,y,w,h for subject/background target.")
+    parser.add_argument("--subject", default="", help="Required normalized subject box x,y,w,h for subject/background targets.")
     parser.add_argument("--feather", type=float, default=18.0, help="Mask feather radius in pixels (default: 18).")
     parser.add_argument("--compare", help="Optional path to save side-by-side BEFORE/AFTER JPG.")
     args = parser.parse_args()
@@ -212,8 +228,12 @@ def main() -> None:
     try:
         src = Path(args.image)
         out = Path(args.out)
+        check_output_paths([src], [out] + ([Path(args.compare)] if args.compare else []))
         out.parent.mkdir(parents=True, exist_ok=True)
 
+        subject_box = parse_subject(args.subject)
+        if args.target != "whole" and subject_box is None:
+            raise ValueError("--target subject/background requires a normalized --subject box.")
         im = load_image(src)
         arr_255 = np.asarray(im, dtype=np.float32)
         orig = arr_255 / 255.0
@@ -227,14 +247,14 @@ def main() -> None:
             final_arr = graded
         else:
             scale = max(0.5, min(2.5, max(im.size) / 1200.0))
-            mask = build_subject_mask(arr_255, parse_subject(args.subject), args.feather * scale)
+            mask = build_subject_mask(arr_255, subject_box, args.feather * scale)
             w_mask = mask if args.target == "subject" else (1.0 - mask)
             final_arr = orig * (1.0 - w_mask[..., None]) + graded * w_mask[..., None]
 
         result = Image.fromarray(np.clip(final_arr * 255.0, 0.0, 255.0).round().astype(np.uint8))
         result.save(out, "JPEG", quality=95, subsampling=0)
         print(f"FILTER_PATH={out}")
-        print(f"FILTER={args.filter} TARGET={args.target} STRENGTH={args.strength}")
+        print(f"FILTER={args.filter} TARGET={args.target} STRENGTH={strength}")
 
         if args.compare:
             cmp_path = Path(args.compare)

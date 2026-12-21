@@ -1,19 +1,19 @@
 ---
 name: insta-filters
 description: >-
-  Applies 10 curated Instagram-style color and film grades (golden_hour,
-  teal_orange, kodak_portra, moody_dark, fuji_velvia, nordic_cool,
-  vintage_fade, cyber_neon, monochrome_noir, warm_latte) to the whole photo,
-  only the main subject, or only the background (Color Pop isolation).
+  Apply a named color or film look to a photo, including selective Color Pop
+  with a feathered foreground mask. Use for creative grading, not basic tonal correction.
 ---
 
 # Insta Filters
 
-Choose the best Instagram color grade for a photo and apply it to the **whole image**, **only the subject**, or **only the background**.
+Choose the best Instagram color grade for a photo and apply it to the **whole image**, the foreground region, or the background region.
 
 ## Prerequisites
 
-- Python 3.9+ with **Pillow** and **NumPy** installed (`pip install Pillow numpy`).
+- Python 3.9+ with **Pillow** and **NumPy** installed (`python -m pip install Pillow numpy`).
+
+If a dependency is missing, use the same Python interpreter as the helper and install the listed packages in an approved environment.
 
 Resolve the helper script path relative to this `SKILL.md` file: `./scripts/filters.py`.
 
@@ -35,18 +35,17 @@ Resolve the helper script path relative to this `SKILL.md` file: `./scripts/filt
 ## Target Modes (`--target`)
 
 - `whole` — grade the entire image uniformly.
-- `subject` — grade **only** the hero subject (`--subject x,y,w,h`) while keeping the background untouched.
-- `background` — grade **only** the background (e.g., `--filter monochrome_noir --target background` for a **Color Pop** effect where your subject stays full-color!).
+- `subject` — grade the estimated foreground region around the hero subject.
+- `background` — grade the estimated background (e.g., `--filter monochrome_noir --target background` for a **Color Pop** effect that retains color in the foreground region).
+
+For `subject` and `background`, provide `--subject x,y,w,h`: normalized top-left and size in `0..1`, measured on the EXIF-oriented input. Use a coordinate-grid preview if needed. The mask is a feathered ellipse refined by background color, not silhouette segmentation. Inspect edges, especially for hair, limbs, or busy backgrounds; tune the box or `--feather` (default `18`, scaled by image size). CLI defaults: `kodak_portra`, `whole`, strength `1.0` (range `0.0–1.5`).
 
 ## Workflow
 
-1. **Inspect the photo** with `read_file` to pick the best-matching filter(s) and decide whether `--target whole`, `subject`, or `background` fits best.
+1. **Inspect the photo** using the available image viewer to pick the best-matching filter(s) and decide whether `--target whole`, `subject`, or `background` fits best.
 2. **Apply the filter** with `--compare`:
    ```bash
-   python "<SKILL_DIR>/scripts/filters.py" "<INPUT_IMAGE>" \
-     --filter monochrome_noir --target background \
-     --subject "0.18,0.22,0.52,0.68" --strength 1.0 \
-     --out "<OUT_DIR>/filtered.jpg" --compare "<OUT_DIR>/before_after.jpg"
+   python "<SKILL_DIR>/scripts/filters.py" "<INPUT_IMAGE>" --filter monochrome_noir --target background --subject "0.18,0.22,0.52,0.68" --strength 1.0 --out "<OUT_DIR>/filtered.jpg" --compare "<OUT_DIR>/before_after.jpg"
    ```
-3. **Verify visually** with `read_file` on `before_after.jpg` to check color balance and smooth subject/background transitions.
+3. **Verify visually** using the available image viewer on `before_after.jpg` to check color balance and smooth subject/background transitions.
 4. **Present the result** with clickable links, filter/target explanation, and offer to try another filter or `--strength`.

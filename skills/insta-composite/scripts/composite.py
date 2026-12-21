@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -68,33 +67,7 @@ def pick_font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageF
         except OSError:
             continue
 
-    # Fallback to shared Google Fonts cache if available
-    cache = Path.home() / ".cache" / "insta-design" / "fonts"
-    gmap = {
-        "sans_bold": ("Inter-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf"),
-        "sans": ("Inter-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf"),
-        "serif": ("EBGaramond-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf"),
-        "serif_italic": ("EBGaramond-Italic-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf"),
-        "mono": ("JetBrainsMono-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf"),
-        "mono_bold": ("JetBrainsMono-Variable.ttf", "https://github.com/google/fonts/raw/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf"),
-    }
-    if kind in gmap:
-        fname, url = gmap[kind]
-        cache.mkdir(parents=True, exist_ok=True)
-        target = cache / fname
-        if not target.exists():
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": "insta-composite/1.7"})
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    target.write_bytes(r.read())
-            except Exception:
-                pass
-        if target.exists():
-            try:
-                return ImageFont.truetype(str(target), size)
-            except OSError:
-                pass
-    return ImageFont.load_default()
+    return ImageFont.load_default(size=size)
 
 
 def fit_cover(im: Image.Image, target_w: int, target_h: int) -> Image.Image:
@@ -102,11 +75,11 @@ def fit_cover(im: Image.Image, target_w: int, target_h: int) -> Image.Image:
     target_ratio = target_w / target_h
     src_ratio = sw / sh
     if src_ratio > target_ratio:
-        new_w = round(sh * target_ratio)
+        new_w = max(1, round(sh * target_ratio))
         left = (sw - new_w) // 2
         box = (left, 0, left + new_w, sh)
     else:
-        new_h = round(sw / target_ratio)
+        new_h = max(1, round(sw / target_ratio))
         top = (sh - new_h) // 2
         box = (0, top, sw, top + new_h)
     return im.crop(box).resize((target_w, target_h), Image.Resampling.LANCZOS)
@@ -116,7 +89,7 @@ def extract_accent(im: Image.Image) -> tuple[int, int, int]:
     small = im.resize((64, 64), Image.Resampling.BILINEAR)
     arr = np.asarray(small, dtype=np.float32).reshape(-1, 3) / 255.0
     mx, mn = arr.max(axis=1), arr.min(axis=1)
-    sat = np.where(mx > 1e-5, (mx - mn) / mx, 0.0)
+    sat = np.divide(mx - mn, mx, out=np.zeros_like(mx), where=mx > 1e-5)
     score = sat * (1.0 - np.abs(mx - 0.58))
     idx = int(np.argmax(score))
     if score[idx] < 0.10:
@@ -130,6 +103,23 @@ def parse_hex_color(hex_str: str) -> tuple[int, int, int]:
     if len(s) != 6:
         raise ValueError(f"Invalid hex color '{hex_str}'. Use #RRGGBB.")
     return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def fit_font(draw, text, font, max_w, *, tracking=0, min_size=12):
+    """Shrink text to its allotted width, or fail without clipping user copy."""
+    lines = text.splitlines() or [""]
+    if len(lines) > 1:
+        raise ValueError("Use single-line text in each poster field.")
+    for size in range(font.size, min(min_size, font.size) - 1, -2):
+        candidate = font if size == font.size else font.font_variant(size=size)
+        if tracking:
+            width = sum(draw.textlength(ch, font=candidate) for ch in text) + max(0, len(text) - 1) * tracking
+        else:
+            bbox = draw.textbbox((0, 0), text, font=candidate)
+            width = bbox[2] - bbox[0]
+        if width <= max_w:
+            return candidate
+    raise ValueError("Poster copy is too long for this layout; shorten the text or choose another style.")
 
 
 def draw_tracked_text(draw, xy, text, font, fill, tracking=0, align="left"):
@@ -175,17 +165,18 @@ def draw_header_footer(canvas, W, H, title, subtitle, tag, accent, dark):
     f_title = pick_font("sans_bold", round(W * 0.048))
     f_sub = pick_font("serif_italic", round(W * 0.023))
 
-    draw_tracked_text(draw, (pad, pad), tag.upper(), f_tag, accent, tracking=2)
+    left_tag = fit_font(draw, tag.upper(), f_tag, W // 2 - pad, tracking=2)
+    draw_tracked_text(draw, (pad, pad), tag.upper(), left_tag, accent, tracking=2)
     draw_tracked_text(draw, (W - pad, pad), "COMPOSITE // SERIES", f_tag, muted, tracking=2, align="right")
 
     ry = pad + round(W * 0.034)
     draw.line([(pad, ry), (W - pad, ry)], fill=rule_c, width=1)
-    draw.text((pad, ry + round(W * 0.014)), title.upper(), font=f_title, fill=fg)
+    draw.text((pad, ry + round(W * 0.014)), title.upper(), font=fit_font(draw, title.upper(), f_title, W - 2 * pad), fill=fg)
 
     top_end = ry + round(W * 0.075)
     bot_start = H - pad - round(W * 0.042)
     draw.line([(pad, bot_start - round(W * 0.014)), (W - pad, bot_start - round(W * 0.014))], fill=rule_c, width=1)
-    draw.text((pad, bot_start), subtitle, font=f_sub, fill=muted)
+    draw.text((pad, bot_start), subtitle, font=fit_font(draw, subtitle, f_sub, W - 2 * pad), fill=muted)
     return pad, top_end, bot_start - round(W * 0.028)
 
 
@@ -231,7 +222,7 @@ def layout_hero_strip(photos, W, H, title, subtitle, tag, accent, dark):
     strip_h = ah - hero_h - gap
     canvas.paste(fit_cover(photos[0], aw, hero_h), (pad, top_y))
 
-    rest = photos[1:5]
+    rest = photos[1:]
     tw = (aw - gap * (len(rest) - 1)) // len(rest)
     sy = top_y + hero_h + gap
     for i, im in enumerate(rest):
@@ -254,7 +245,7 @@ def layout_magazine(photos, W, H, title, subtitle, tag, accent, dark):
     right_w = aw - left_w - gap
     canvas.paste(fit_cover(photos[0], left_w, ah), (pad, top_y))
 
-    rest = photos[1:4]
+    rest = photos[1:]
     rh = (ah - gap * (len(rest) - 1)) // len(rest)
     rx = pad + left_w + gap
     for i, im in enumerate(rest):
@@ -270,7 +261,7 @@ def layout_filmstrip(photos, W, H, title, subtitle, tag, accent, dark):
 
     draw = ImageDraw.Draw(canvas)
     f_num = pick_font("mono_bold", round(W * 0.016))
-    n = min(len(photos), 4)
+    n = len(photos)
     if H > W * 1.5:
         # Vertical filmstrip stack for 9:16 Stories
         fh = (ah - gap * (n - 1)) // n
@@ -297,7 +288,7 @@ def layout_scrapbook(photos, W, H, title, subtitle, tag, accent, dark):
     canvas = Image.new("RGB", (W, H), bg)
     pad, top_y, bot_y = draw_header_footer(canvas, W, H, title, subtitle, tag, accent, dark)
     aw, ah = W - 2 * pad, bot_y - top_y
-    n = min(len(photos), 4)
+    n = len(photos)
     cols, rows = (2, 2) if n >= 3 else (n, 1)
     cell_w, cell_h = aw // cols, ah // rows
     card_w, card_h = round(cell_w * 0.86), round(cell_h * 0.86)
@@ -334,6 +325,18 @@ LAYOUTS = {
 }
 
 
+LAYOUT_CAPACITY = {"hero_strip": 5, "grid": 6, "magazine": 4, "filmstrip": 4, "scrapbook": 4}
+
+
+def check_output_paths(inputs, outputs):
+    used = list(inputs)
+    for out in outputs:
+        if any(out.resolve() == other.resolve() or
+               (out.exists() and other.exists() and out.samefile(other)) for other in used):
+            raise ValueError(f"Output collides with an input or another output: {out}")
+        used.append(out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Combine multiple photos into one editorial poster.")
     parser.add_argument("--images", nargs="+", required=True, help="2 to 6 input image paths.")
@@ -349,9 +352,16 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        if len(args.images) < 2:
-            raise ValueError("Provide at least 2 images for --images.")
-        photos = [load_image(Path(p)) for p in args.images[:6]]
+        capacity = LAYOUT_CAPACITY[args.layout]
+        if not 2 <= len(args.images) <= capacity:
+            raise ValueError(
+                f"{args.layout} accepts 2–{capacity} images (got {len(args.images)}). "
+                "Use grid for up to 6 images or select fewer inputs."
+            )
+        sources = [Path(p) for p in args.images]
+        out = Path(args.out)
+        check_output_paths(sources, [out])
+        photos = [load_image(p) for p in sources]
         W = 1080
         H = {"1:1": 1080, "4:5": 1350, "9:16": 1920}[args.ratio]
         accent = extract_accent(photos[0]) if args.accent == "auto" else parse_hex_color(args.accent)
@@ -367,7 +377,6 @@ def main() -> None:
             dark=(args.theme == "dark"),
         )
         result = add_subtle_grain(result, max(0.0, min(1.0, args.grain)))
-        out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
         result.save(out, "JPEG", quality=95, subsampling=0)
         print(f"COMPOSITE_PATH={out}")

@@ -167,7 +167,7 @@ def rgb_to_hsv(arr: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     h[gm] = ((b[gm] - r[gm]) / diff[gm]) + 2.0
     h[bm] = ((r[bm] - g[bm]) / diff[bm]) + 4.0
     h = (h * 60.0) % 360.0
-    sat = np.where(mx > 1e-6, diff / mx, 0.0)
+    sat = np.divide(diff, mx, out=np.zeros_like(mx), where=mx > 1e-6)
     return h, sat, mx.copy()
 
 
@@ -245,21 +245,23 @@ def enhance_image(im: Image.Image, preset_name: str, strength: float) -> Image.I
         vig = 1.0 - np.clip((dist - 0.48) / 0.85, 0.0, 1.0) ** 1.8 * p["vignette"]
         arr = np.clip(arr * vig[..., None], 0.0, 1.0)
 
-    # Blend with original according to strength (for monochrome, blend against b&w base)
-    if strength != 1.0 and not p["bw"]:
-        arr = np.clip(orig + (arr - orig) * strength, 0.0, 1.0)
-
-    # 6. Subtle clarity (large-radius micro-contrast) + fine unsharp mask
+    # Finish the full-strength grade before blending all adjustments, including B&W.
+    if strength == 0:
+        return im.copy()
     out_im = Image.fromarray((arr * 255.0).round().astype(np.uint8))
     blur_big = np.asarray(out_im.filter(ImageFilter.GaussianBlur(radius=22)), dtype=np.float32)
     cur = np.asarray(out_im, dtype=np.float32)
-    clarity_amt = p["clarity"] * min(strength, 1.3)
-    clarity = np.clip(cur + (cur - blur_big) * clarity_amt, 0, 255).astype(np.uint8)
-    out_im = Image.fromarray(clarity)
-
-    sharp_pct = max(0, round(p["sharp_percent"] * min(strength, 1.3)))
-    if sharp_pct > 0:
-        out_im = out_im.filter(ImageFilter.UnsharpMask(radius=1.25, percent=sharp_pct, threshold=3))
+    clarity = np.clip(cur + (cur - blur_big) * p["clarity"], 0, 255).astype(np.uint8)
+    out_im = Image.fromarray(clarity).filter(
+        ImageFilter.UnsharpMask(radius=1.25, percent=p["sharp_percent"], threshold=3)
+    )
+    if strength != 1.0:
+        graded = np.asarray(out_im, dtype=np.float32)
+        base = np.asarray(im, dtype=np.float32)
+        if p["bw"] and strength > 1.0:
+            gray = base[..., 0] * 0.299 + base[..., 1] * 0.587 + base[..., 2] * 0.114
+            base = gray[..., None]
+        out_im = Image.fromarray(np.clip(base + (graded - base) * strength, 0, 255).round().astype(np.uint8))
     return out_im
 
 
@@ -281,6 +283,15 @@ def save_comparison(before: Image.Image, after: Image.Image, out_path: Path) -> 
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     comp.save(out_path, "JPEG", quality=93)
+
+
+def check_output_paths(inputs, outputs):
+    used = list(inputs)
+    for out in outputs:
+        if any(out.resolve() == other.resolve() or
+               (out.exists() and other.exists() and out.samefile(other)) for other in used):
+            raise ValueError(f"Output collides with an input or another output: {out}")
+        used.append(out)
 
 
 def main() -> None:
@@ -305,13 +316,15 @@ def main() -> None:
     try:
         src = Path(args.image)
         out = Path(args.out)
+        check_output_paths([src], [out] + ([Path(args.compare)] if args.compare else []))
         out.parent.mkdir(parents=True, exist_ok=True)
 
         im = load_image(src)
-        enhanced = enhance_image(im, args.preset, max(0.0, min(1.5, args.strength)))
+        strength = max(0.0, min(1.5, args.strength))
+        enhanced = enhance_image(im, args.preset, strength)
         enhanced.save(out, "JPEG", quality=95, subsampling=0)
         print(f"ENHANCED_PATH={out}")
-        print(f"PRESET={args.preset} STRENGTH={args.strength}")
+        print(f"PRESET={args.preset} STRENGTH={strength}")
 
         if args.compare:
             cmp_path = Path(args.compare)

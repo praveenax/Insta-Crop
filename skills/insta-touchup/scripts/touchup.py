@@ -47,13 +47,18 @@ def get_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def parse_subject(spec: str) -> tuple[float, float, float, float]:
-    parts = [float(p.strip()) for p in spec.split(",")]
-    if len(parts) != 4:
-        raise ValueError("Invalid --subject format. Expected x,y,w,h in normalized [0..1] coordinates.")
-    x, y, w, h = parts
-    if w <= 0 or h <= 0:
-        raise ValueError("--subject width and height must be positive.")
+def parse_subject(spec: str) -> tuple[float, float, float, float] | None:
+    if not spec.strip():
+        return None
+    message = "--subject expects normalized x,y,w,h in 0..1 inside the image; did you pass pixels?"
+    try:
+        x, y, w, h = (float(part) for part in spec.split(","))
+    except ValueError:
+        raise ValueError(message) from None
+    if (not all(math.isfinite(v) for v in (x, y, w, h))
+            or not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1)
+            or x + w > 1.0 + 1e-9 or y + h > 1.0 + 1e-9):
+        raise ValueError(message)
     return x, y, w, h
 
 
@@ -155,6 +160,15 @@ def save_comparison(before: Image.Image, after: Image.Image, out_path: Path, lev
     comp.save(out_path, "JPEG", quality=93)
 
 
+def check_output_paths(inputs, outputs):
+    used = list(inputs)
+    for out in outputs:
+        if any(out.resolve() == other.resolve() or
+               (out.exists() and other.exists() and out.samefile(other)) for other in used):
+            raise ValueError(f"Output collides with an input or another output: {out}")
+        used.append(out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Subject-preserving background motion blur.")
     parser.add_argument("image", help="Path to source image.")
@@ -189,8 +203,10 @@ def main() -> None:
     try:
         src = Path(args.image)
         out = Path(args.out)
+        check_output_paths([src], [out] + ([Path(args.compare)] if args.compare else []))
         out.parent.mkdir(parents=True, exist_ok=True)
 
+        subject_box = parse_subject(args.subject)
         im = load_image(src)
         arr = np.asarray(im, dtype=np.float32)
 
@@ -198,7 +214,6 @@ def main() -> None:
         if length == 0:
             result = im.copy()
         else:
-            subject_box = parse_subject(args.subject) if args.subject.strip() else None
             # Scale blur length proportionally if image is much larger/smaller than 1200px
             scale = max(0.5, min(2.5, max(im.size) / 1200.0))
             eff_len = max(3, round(length * scale))

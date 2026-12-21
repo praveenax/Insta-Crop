@@ -1,14 +1,9 @@
 ---
 name: insta-crop
 description: >-
-  Analyzes photos (portraits, groups, pets, food, products, architecture,
-  documents, screenshots, and landscapes) and extracts diverse, platform-ready
-  crops with configurable goals (platform, aspect ratio, subject priority,
-  crop count, and optional captions). Uses sensible defaults such as 4:5 for
-  feed portraits, 1:1 for flexible feed posts, and 9:16 for Stories. Uses a
-  coordinate-grid preview for accurate framing and exports non-destructive
-  crops (configurable format, quality, filename, output folder, and metadata)
-  with an annotated overview image.
+  Crop and reframe photos into one or more distinct compositions for social feeds,
+  Stories, or custom ratios. Exports native-resolution crops and an annotated
+  overview, with captions when requested. Does not retouch or color-grade.
 ---
 
 # Insta Crop
@@ -17,7 +12,9 @@ Find and export the best compositions hidden inside a large DSLR or high-resolut
 
 ## Prerequisites
 
-- Python 3.9+ with **Pillow** installed (`pip install Pillow`).
+- Python 3.9+ with **Pillow** installed (`python -m pip install Pillow`).
+
+If a dependency is missing, use the same Python interpreter as the helper and install the listed packages in an approved environment.
 
 Resolve the helper script path relative to this `SKILL.md` file: `./scripts/insta_crop.py`.
 
@@ -25,7 +22,7 @@ Resolve the helper script path relative to this `SKILL.md` file: `./scripts/inst
 
 Distinguish **cropping** from other image edits and state scope clearly to the user:
 
-- **Cropping only (`insta_crop.py`)**: Extracts exact aspect-ratio regions, writes an annotated `overview.jpg`, and keeps the original source file untouched by default. **It does not perform retouching, color correction, straightening/rotation, or background removal.**
+- **Cropping only (`insta_crop.py`)**: Extracts aspect-ratio regions within pixel rounding, writes an annotated `overview.jpg`, and keeps the original source file untouched. **It does not perform retouching, color correction, straightening/rotation, or background removal.**
 - **Color / tone enhancement (`insta-enhance`)**: If the user wants dehaze, highlight recovery, contrast, color grading, or sharpening, use the companion `insta-enhance` skill separately.
 - **Unsupported edits**: If the user asks for blemish/object retouching, horizon straightening, or background removal, state clearly that `insta_crop.py` only crops and does not perform those edits.
 
@@ -58,8 +55,8 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    ```
 
 2. **Inspect the gridded preview & select candidates**
-   Call `read_file` on `<OUT_DIR>/grid_preview.jpg`. Look carefully at:
-   - **Subject priority & framing rules** — prioritize the user's requested subject (or the strongest focal point) and apply the **Subject-Specific Framing Rules** below for the detected photo type.
+   View `<OUT_DIR>/grid_preview.jpg`. Look carefully at:
+   - **Subject priority & framing rules** — prioritize the user's requested subject (or the strongest focal point) and apply the [framing rules](references/framing-rules.md) for the detected photo type.
    - **Composition** — rule of thirds, leading lines, symmetry, negative space (especially for Stories/overlay-friendly crops), and atmospheric layering.
    - **Distractions & crowded-scene checks** — watch for and flag:
      - **Clipped people** (partial bystanders, cut-off limbs, shoulders, or heads at frame edges).
@@ -77,11 +74,11 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    - Select **the strongest set** (whether 1, 2, or up to the target crop count) to export. If the user asked to review candidates first or the choices involve a clear creative fork, let them confirm before exporting; otherwise proceed to export the strongest set.
 
 4. **Export exact full-resolution crops & overview (non-destructive)**
-   Write a JSON array of normalized `[0.0–1.0]` boxes for the selected strongest set (`x`, `y` = top-left, `w`, `h` = size, plus optional per-entry `"ratio"` and `"filename"`; the script automatically enforces the exact target aspect ratio centered on each box and clamps to image bounds without modifying the original file) and run:
+   Write a JSON array of normalized `[0.0–1.0]` boxes for the selected strongest set (`x`, `y` = top-left, `w`, `h` = size, plus optional per-entry `"ratio"` and `"filename"`; the script automatically enforces the target aspect ratio to the nearest pixel centered on each box and clamps to image bounds without modifying the original file) and run (or pass the same JSON inline with `--spec`):
    ```bash
    python "<SKILL_DIR>/scripts/insta_crop.py" crop "<INPUT_IMAGE>" --ratio 4:5 --out-dir "<OUT_DIR>" --format jpg --quality 95 --metadata strip --spec-file "<OUT_DIR>/crops.json"
    ```
-   *(Replace `4:5` with the active target aspect ratio, e.g. `1:1` or `9:16`, and adjust `--format`, `--quality`, `--filename-template`, `--out-dir`, or `--metadata` as requested.)*
+   *(The CLI defaults to `1:1`; explicitly pass the active target aspect ratio, e.g. `1:1` or `9:16`, and adjust `--format`, `--quality`, `--filename-template`, `--out-dir`, or `--metadata` as requested.)*
    Example `crops.json`:
    ```json
    [
@@ -98,8 +95,8 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
    ```
 
 5. **Verify results visually & check quality/resolution**
-   Call `read_file` on `overview.jpg` and each exported full-resolution crop JPG to confirm no distracting edges, clipped people, or cramped margins crept in, and that the framing matches the configured subject priority and aspect ratio. If any box is slightly off, tweak `crops.json` and re-run step 4.
-   - **Resolution & platform fit**: Compare `ORIGINAL_SIZE` (from step 1) and each crop's `crop_size` / `saved_size` against the target platform's recommended dimensions (e.g., `>= 1080px` short side for Instagram feeds, `1080×1920` for Stories/Reels).
+   View `overview.jpg` and each exported crop to confirm no distracting edges, clipped people, or cramped margins crept in, and that the framing matches the configured subject priority and aspect ratio. If any box is slightly off, tweak `crops.json` and re-run step 4.
+   - **Resolution & platform fit**: Compare `ORIGINAL_SIZE` (from step 1) and each crop's `crop_size` / `saved_size` against the requested dimensions or platform guidance (e.g., `1080px` short side as a feed export target, `1080×1920` as a Story export target).
    - **Honest sharpness reporting**: Do **not** describe a crop as "sharp" unless you have actually inspected that exported crop at useful magnification (viewing the exported crop itself, not just `grid_preview.jpg` or `overview.jpg`).
 
 6. **Present the results (with optional captions & tags)**
@@ -110,24 +107,10 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
 
    Offer to nudge/adjust any crop, export an omitted candidate, change output options (format, quality, filenames, metadata), or adjust the platform, aspect ratio (`4:5` feed portrait, `1:1` flexible feed, `9:16` Story), subject priority, or crop count.
 
-## Subject-Specific Framing Rules
-
-Apply the rules matching the photo type:
-
-- **Portraits**: Preserve comfortable headroom above the hair or hat (never clip the top of the head or chin); place eyes near the upper third; avoid cropping directly on joints (neck, elbows, wrists, knees) and leave breathing room in the direction of gaze.
-- **Groups**: Keep every group member intact without clipping outer faces, shoulders, or arms; maintain balanced headroom across the tallest and shortest people; favor wider or balanced framing (`1:1`, `4:5`, `16:9`) over tight crops that split the group.
-- **Pets**: Keep ears, whiskers, and paws intact unless framing an intentional tight eye/nose closeup; anchor focus on the eyes and leave space in the direction the pet is looking or moving.
-- **Food**: Showcase the hero dish, texture, and garnish; crop out distracting table edges, stray napkins, or half-cut utensils; keep plates or bowls cleanly contained or intentionally anchored at a corner.
-- **Products**: Keep the entire product and any key labels, logos, or packaging text unclipped and readable; leave clean margins (and extra negative space if text overlays or callouts are planned).
-- **Architecture**: Align with strong vertical/horizontal lines, symmetry, and leading geometry; avoid awkwardly slicing spires, arches, or rooflines; remove edge clutter such as stray poles, wires, or partial signs.
-- **Documents**: Keep all text, headings, tables, margins, and signatures completely inside the crop with comfortable padding; never cut through lines of text; prioritize legibility over tight aesthetic cropping.
-- **Screenshots**: Preserve complete UI context, headings, controls, and readable text; avoid slicing through text lines, icons, or card borders; trim away unrelated browser chrome, desktop clutter, or excess whitespace.
-- **Landscapes**: Emphasize depth layers (foreground, midground, sky/peaks), keep horizons level on an upper or lower third, and crop out edge twigs, utility towers, or heavy vignetting.
-
 ## Guidelines
 
-- Always keep aspect ratio exact — the script handles aspect ratio enforcement and bounds clamping using normalized coordinates.
-- Always report **source dimensions**, **crop dimensions**, and **platform size compliance** (flag any crop smaller than `1080px` on its short side—still export it, just warn the user it is below standard high-res social feed width, or below the target platform's recommended size).
+- Honor the requested aspect ratio to the nearest pixel — the script handles aspect ratio enforcement and bounds clamping using normalized coordinates.
+- Always report **source dimensions**, **crop dimensions**, and **platform size compliance** (flag a shortfall against the chosen target, but still export; use `1080px` short side only as a high-res social export heuristic).
 - Never claim a crop is "sharp" unless you inspected the exported crop at useful magnification; if only viewed at preview scale, omit sharpness claims or note that detail was not inspected at full scale.
 - Preserve maximum resolution from the source file; never upscale artificially.
 - Respect EXIF orientation (handled automatically by the script).
