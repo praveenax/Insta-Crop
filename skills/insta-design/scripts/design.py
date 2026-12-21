@@ -858,6 +858,171 @@ def render_gradient(photo, W, H, title, subtitle, tag, accent, dark, font_displa
     return Image.alpha_composite(canvas, overlay).convert("RGB")
 
 
+def render_movie(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """Cinematic movie poster: subtle teal/orange grade, 2.39:1 letterbox bars, and film billing block."""
+    sm = scale_mult(type_scale)
+    canvas = fit_cover(photo, W, H)
+
+    # Subtle cinematic teal-shadows / warm-highlights grade
+    arr = np.asarray(canvas, dtype=np.float32) / 255.0
+    lum = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
+    sh = np.clip(1.0 - lum / 0.5, 0.0, 1.0)[..., None]
+    hl = np.clip((lum - 0.5) / 0.5, 0.0, 1.0)[..., None]
+    arr = np.clip(
+        arr + sh * np.array([-0.03, 0.01, 0.04], dtype=np.float32) + hl * np.array([0.04, 0.015, -0.02], dtype=np.float32),
+        0.0,
+        1.0,
+    )
+    # Gentle S-curve contrast
+    s = arr * arr * (3.0 - 2.0 * arr)
+    arr = np.clip(arr * 0.72 + s * 0.28, 0.0, 1.0)
+    canvas = Image.fromarray((arr * 255.0).round().astype(np.uint8))
+
+    draw = ImageDraw.Draw(canvas)
+    bar_h = round(H * 0.14)
+    draw.rectangle([0, 0, W, bar_h], fill=(10, 11, 13))
+    draw.rectangle([0, H - bar_h - round(H * 0.05), W, H], fill=(10, 11, 13))
+
+    # Top subtle tagline
+    f_top = pick_font("mono", round(W * 0.017), font_body)
+    draw_tracked_text(draw, (W // 2, round(bar_h * 0.42)), subtitle.upper(), f_top, (195, 192, 184), tracking=4, align="center")
+
+    # Bottom bold cinema title + mini billing credit line
+    f_title = pick_font("serif_bold", round(W * 0.058 * sm), font_display)
+    f_cred = pick_font("mono", round(W * 0.015), font_body)
+    bot_top = H - bar_h - round(H * 0.05)
+    draw_tracked_text(draw, (W // 2, bot_top + round(H * 0.026)), title.upper(), f_title, (244, 240, 232), tracking=5, align="center")
+    draw_tracked_text(draw, (W // 2, H - round(H * 0.048)), f"A DSLR ORIGINAL  //  {tag.upper()}  //  FEATURE PRESENTATION", f_cred, (145, 142, 136), tracking=2, align="center")
+    return canvas
+
+
+def render_duotone(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """High-fashion / neon duotone poster: bold two-tone color wash + crisp editorial typography."""
+    sm = scale_mult(type_scale)
+    canvas = fit_cover(photo, W, H)
+    arr = np.asarray(canvas, dtype=np.float32) / 255.0
+    gray = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+    # Boost contrast before duotone mapping
+    gray = np.clip((gray - 0.10) / 0.82, 0.0, 1.0)
+    gray = gray * gray * (3.0 - 2.0 * gray)
+
+    # Shadow = deep obsidian/navy, Highlight = vivid accent (default crimson if near-grey)
+    sh_rgb = np.array([16.0, 12.0, 18.0], dtype=np.float32)
+    hi_rgb = np.array(accent, dtype=np.float32)
+    if np.max(hi_rgb) - np.min(hi_rgb) < 25:
+        hi_rgb = np.array([218.0, 48.0, 44.0], dtype=np.float32)
+    else:
+        # Lift highlight brightness slightly so portrait/scene details stay clear
+        hi_rgb = np.clip(hi_rgb * 1.18 + 20.0, 0.0, 255.0)
+
+    duo = sh_rgb[None, None, :] * (1.0 - gray[..., None]) + hi_rgb[None, None, :] * gray[..., None]
+    canvas = Image.fromarray(np.clip(duo, 0, 255).round().astype(np.uint8)).convert("RGBA")
+
+    # Subtle bottom gradient for clean serif readability
+    scrim_h = round(H * 0.30)
+    s_arr = np.zeros((H, W, 4), dtype=np.uint8)
+    s_arr[H - scrim_h :, :, 3] = np.linspace(0, 185, scrim_h, dtype=np.uint8)[:, None]
+    canvas = Image.alpha_composite(canvas, Image.fromarray(s_arr))
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    pad = round(W * 0.06)
+
+    f_tag = pick_font("mono_bold", round(W * 0.019), font_body)
+    draw_tracked_text(draw, (pad, pad), tag.upper(), f_tag, (248, 244, 238, 230), tracking=3)
+
+    f_title = pick_font("serif_bold", round(W * 0.115 * sm), font_display)
+    title_txt = title.upper()
+    while draw.textlength(title_txt, font=f_title) > W - 2 * pad and f_title.size > 36:
+        f_title = pick_font("serif_bold", f_title.size - 6, font_display)
+
+    f_sub = pick_font("sans", round(W * 0.023 * sm), font_body)
+    ty = H - round(H * 0.175)
+    draw_tracked_text(draw, (W // 2, ty), title_txt, f_title, (252, 248, 244, 250), align="center")
+    draw_tracked_text(draw, (W // 2, H - round(H * 0.062)), subtitle, f_sub, (230, 225, 220, 230), align="center")
+    return Image.alpha_composite(canvas, overlay).convert("RGB")
+
+
+def render_split(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """50/50 asymmetric editorial split: clean typographic panel paired with full-height photo."""
+    bg = (20, 21, 24) if dark else (245, 242, 234)
+    fg = (242, 239, 232) if dark else (22, 22, 24)
+    muted = (155, 152, 146) if dark else (105, 102, 98)
+    sm = scale_mult(type_scale)
+
+    canvas = Image.new("RGB", (W, H), bg)
+    split_x = round(W * 0.44)
+    canvas.paste(fit_cover(photo, W - split_x, H), (split_x, 0))
+
+    draw = ImageDraw.Draw(canvas)
+    pad = round(W * 0.055)
+    panel_w = split_x - 2 * pad
+
+    f_tag = pick_font("mono_bold", round(W * 0.019), font_body)
+    draw_tracked_text(draw, (pad, round(H * 0.075)), tag.upper(), f_tag, accent, tracking=2)
+
+    # Stacked bold headline in left panel
+    f_title = pick_font("sans_bold", round(W * 0.066 * sm), font_display)
+    lines = wrap_text(draw, title.upper(), f_title, panel_w)
+    ty = round(H * 0.24)
+    for ln in lines[:4]:
+        draw.text((pad, ty), ln, font=f_title, fill=fg)
+        ty += round(W * 0.074 * sm)
+
+    # Accent divider bar
+    bar_y = ty + round(H * 0.025)
+    draw.rectangle([pad, bar_y, pad + round(W * 0.08), bar_y + 4], fill=accent)
+
+    # Subtitle anchored toward bottom of left panel
+    f_sub = pick_font("serif_italic", round(W * 0.025 * sm), font_body)
+    sub_lines = wrap_text(draw, subtitle, f_sub, panel_w)
+    sy = H - round(H * 0.08) - len(sub_lines[:4]) * round(W * 0.034)
+    for ln in sub_lines[:4]:
+        draw.text((pad, sy), ln, font=f_sub, fill=muted)
+        sy += round(W * 0.034)
+    return canvas
+
+
+def render_artdeco(photo, W, H, title, subtitle, tag, accent, dark, font_display="", font_body="", type_scale="medium", **_):
+    """1920s Art Deco geometric poster: deep charcoal/navy canvas + burnished gold double frame."""
+    bg = (16, 18, 24)
+    gold = (212, 175, 55)
+    cream = (244, 238, 224)
+    muted = (176, 168, 148)
+    sm = scale_mult(type_scale)
+
+    canvas = Image.new("RGB", (W, H), bg)
+    draw = ImageDraw.Draw(canvas)
+
+    # Outer & inner gold geometric Art Deco border with stepped corners
+    m1 = round(W * 0.045)
+    m2 = round(W * 0.058)
+    draw.rectangle([m1, m1, W - m1, H - m1], outline=gold, width=2)
+    draw.rectangle([m2, m2, W - m2, H - m2], outline=gold, width=1)
+    c_len = round(W * 0.035)
+    for cx, cy, dx, dy in ((m1, m1, 1, 1), (W - m1, m1, -1, 1), (m1, H - m1, 1, -1), (W - m1, H - m1, -1, -1)):
+        draw.rectangle([min(cx, cx + dx * c_len), min(cy, cy + dy * c_len), max(cx, cx + dx * c_len), max(cy, cy + dy * c_len)], outline=gold, width=2)
+
+    # Top title banner
+    f_tag = pick_font("mono", round(W * 0.017), font_body)
+    f_title = pick_font("serif_bold", round(W * 0.052 * sm), font_display)
+    draw_tracked_text(draw, (W // 2, round(H * 0.082)), tag.upper(), f_tag, gold, tracking=4, align="center")
+    draw_tracked_text(draw, (W // 2, round(H * 0.112)), title.upper(), f_title, cream, tracking=5, align="center")
+
+    # Inset photo framed in gold
+    px = round(W * 0.11)
+    pt = round(H * 0.21)
+    pw = W - 2 * px
+    ph = H - pt - round(H * 0.145)
+    canvas.paste(fit_cover(photo, pw, ph), (px, pt))
+    draw.rectangle([px - 2, pt - 2, px + pw + 1, pt + ph + 1], outline=gold, width=2)
+
+    # Bottom subtitle
+    f_sub = pick_font("serif_italic", round(W * 0.023 * sm), font_body)
+    draw_tracked_text(draw, (W // 2, pt + ph + round(H * 0.038)), subtitle, f_sub, muted, align="center")
+    return canvas
+
+
 RENDERERS = {
     "zine": render_zine,
     "cover": render_cover,
@@ -865,6 +1030,10 @@ RENDERERS = {
     "luxury": render_luxury,
     "retro": render_retro,
     "gradient": render_gradient,
+    "movie": render_movie,
+    "duotone": render_duotone,
+    "split": render_split,
+    "artdeco": render_artdeco,
     "swiss": render_swiss,
     "japanese": render_japanese,
     "bauhaus": render_bauhaus,

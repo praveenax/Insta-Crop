@@ -27,6 +27,10 @@ Resolve the helper script path relative to this `SKILL.md` file: `./scripts/desi
 | `luxury` | Minimalist luxury editorial — generous museum mat, thin tracked serif, hairline divider |
 | `retro` | Analog 35mm film frame with subtle warm fade, paper grain, and classic amber date stamp |
 | `gradient` | Full-bleed photo with smooth bottom-third gradient scrim and Story-safe (`9:16`) margins |
+| `movie` | Cinematic 2.39:1 letterbox bars, subtle teal-orange grade, and film billing-block credits |
+| `duotone` | High-fashion two-tone color wash (obsidian + accent) with bold editorial serif title |
+| `split` | 50/50 asymmetric split-screen pairing a clean typography panel with a full-height photo |
+| `artdeco` | 1920s Art Deco deep navy/charcoal poster with burnished gold stepped geometric borders |
 | `swiss` | International Typographic Style — asymmetric grid, bold uppercase sans, hairline rules, accent dot |
 | `japanese` | Warm *washi*-paper gallery mat, delicate hairline border, vermilion *hanko*-style seal, serif type |
 | `bauhaus` | Constructivist geometric color blocks (ochre, cobalt, red) and bold asymmetric framing |

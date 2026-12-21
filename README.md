@@ -36,12 +36,15 @@ Applies natural dehaze, highlight recovery, S-curve contrast, selective HSL colo
 - Presets: `auto`, `wildlife`, `landscape`, `portrait`, `urban`, `bw`
 - Adjustable `--strength` (`0.0–1.5`)
 
-### 3. `insta-design` — Editorial & Poster Design (10 Styles + Design Pack)
+### 3. `insta-design` — Editorial & Poster Design (14 Styles + Design Pack)
 Turns any photo into a **1080×1080** (`1:1`), **1080×1350** (`4:5`), or **1080×1920** (`9:16` Story-safe) graphic-design post with curated Google Fonts (`Bebas Neue`, `Playfair Display`, `Syne`, `Inter`, `EB Garamond`, `JetBrains Mono`), accent modes (`auto`, `vibrant`, `muted`, `monochrome`), and `--pack` mode to export 5 variations at once.
-- Styles: `zine` (default), `cover` (behind-subject typography), `kinetic`, `luxury`, `retro`, `gradient`, `swiss`, `japanese`, `bauhaus`, `editorial`
+- Styles: `zine` (default), `cover` (behind-subject typography), `kinetic`, `luxury`, `retro`, `gradient`, `movie`, `duotone`, `split`, `artdeco`, `swiss`, `japanese`, `bauhaus`, `editorial`
 
 ### 4. `insta-touchup` — Background Motion Blur (`0–5`)
 Adds directional panning motion blur (`--level 0` to `5`) to the background while keeping your main subject sharp, with a side-by-side `BEFORE | AFTER` preview.
+
+### 5. `insta-filters` — Selective Instagram Color & Film Filters (`whole | subject | background`)
+10 curated color grades (`golden_hour`, `teal_orange`, `kodak_portra`, `moody_dark`, `fuji_velvia`, `nordic_cool`, `vintage_fade`, `cyber_neon`, `monochrome_noir`, `warm_latte`) that can target the entire photo, only the subject, or only the background (for Color Pop isolation).
 
 ## Prerequisites
 

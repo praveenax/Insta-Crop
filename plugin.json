@@ -1,8 +1,8 @@
 {
   "name": "insta-crop",
   "displayName": "Insta Crop",
-  "description": "Finds diverse, Instagram-worthy crops inside wide DSLR photos, applies Lightroom-style auto-enhancement presets, creates 10 editorial/poster design styles with behind-subject typography and design packs, adds background motion blur, and writes captions and hashtags.",
-  "version": "1.4.0",
+  "description": "Finds diverse, Instagram-worthy crops inside wide DSLR photos, applies Lightroom auto-enhancement and 10 selective Instagram filters (whole/subject/background), creates 14 editorial/poster designs, adds background motion blur, and writes captions and hashtags.",
+  "version": "1.6.0",
   "author": "praveenax",
   "repository": "https://github.com/praveenax/Insta-Crop",
   "logo": "assets/logo.svg",
