@@ -27,8 +27,8 @@ One wide photo in → **4 distinct `1:1` Instagram crops + annotated overview + 
 ### 1. `insta-crop` — Smart Composition & Captions
 1. Configures the **goal** from your prompt (platform, aspect ratio, subject priority, and crop count) — using sensible defaults (`4:5` for feed portraits, `1:1` for flexible feed posts, `9:16` for Stories, and `3–5` crops on Instagram) when unspecified.
 2. Builds a 0.1-increment **coordinate-grid preview** for accurate framing.
-3. Selects genuinely distinct compositions prioritizing your chosen subject while removing edge distractions (twigs, wires, towers, table edges, vignettes).
-4. Cuts exact aspect-ratio crops at full source resolution and generates an **annotated `overview.jpg`** showing numbered crop boxes on the original image.
+3. Proposes meaningfully different compositions with trade-offs (1–2 for focused shots, up to 3–5 for rich scenes—never padding weak crops) while applying subject-specific framing rules and removing edge distractions.
+4. Exports the strongest set at exact aspect ratios and full source resolution, plus an **annotated `overview.jpg`** showing numbered crop boxes on the original image.
 5. Writes a **platform-tailored caption and relevant hashtags** for each crop.
 
 ### 2. `insta-enhance` — Lightroom-Style Auto-Enhance
