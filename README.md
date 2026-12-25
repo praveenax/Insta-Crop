@@ -75,6 +75,11 @@ Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_s
 
 ---
 
+### 7. `insta-upscale` — Tiled AI & Edge-Aware Upscaling (`1080px+`)
+Upscale tight, low-resolution crops (e.g., `640×640` → `1080×1080`) using **ONNX Runtime** tiled super-resolution (auto-downloaded or local `.onnx` model) when `onnxruntime` is installed, with automatic fallback to multi-step **Pillow + NumPy** Lanczos + edge-aware sharpening.
+
+---
+
 ## Prerequisites
 
 - **Python 3.9+**
@@ -82,6 +87,7 @@ Combine multiple crops or shots into one `1:1`, `4:5`, or `9:16` poster (`hero_s
   ```bash
   python -m pip install -r requirements.txt
   ```
+- **Optional (`insta-upscale` AI super-resolution):** `python -m pip install onnxruntime` (falls back to Pillow + NumPy when omitted).
 
 Design and composite render offline. For a specific typeface, install it locally or pass a `.ttf` path to `insta-design`. Selective filters and motion blur use soft subject masks, not precise cutouts.
 

@@ -151,6 +151,98 @@ class SkillTests(unittest.TestCase):
                                       design.cover_box((800, 400), 1080, 1080))
         np.testing.assert_allclose(mapped, (0.0, 0.2, 1.0, 0.6))
 
+    def test_upscale_pillow_fallback_compare_and_source_protection(self):
+        out = self.tmp / "upscaled.jpg"
+        compare = self.tmp / "upscaled_compare.jpg"
+        cache_dir = self.tmp / "empty_cache"
+        res = self.cli(
+            "upscale", self.src, "--out", out, "--compare", compare,
+            "--min-short", "1080", "--cache-dir", cache_dir, "--no-download",
+        )
+        self.assertIn("BACKEND=pillow", res.stdout)
+        self.assertIn("OUTPUT_SIZE=1440x1080", res.stdout)
+        self.check_image(out, (1440, 1080))
+        self.check_image(compare, (1440 * 2 + round(1440 * 0.01), 1080))
+        self.cli("upscale", self.src, "--out", self.src, "--no-download", success=False)
+
+    def test_upscale_onnx_tiling_and_auto_download_mocked(self):
+        upscale = load("upscale")
+
+        class FakeInput:
+            name = "input"
+
+        class FakeSession:
+            def __init__(self, path, providers=None):
+                self.path = path
+
+            def get_inputs(self):
+                return [FakeInput()]
+
+            def run(self, _outputs, feed):
+                arr = feed["input"]  # (1, 3, H, W)
+                return [np.repeat(np.repeat(arr, 2, axis=2), 2, axis=3)]
+
+        class FakeOrt:
+            @staticmethod
+            def get_available_providers():
+                return ["CPUExecutionProvider"]
+
+            InferenceSession = FakeSession
+
+        class FakeResponse:
+            def __init__(self, payload):
+                self._payload = payload
+                self._pos = 0
+
+            def read(self, n=-1):
+                if self._pos >= len(self._payload):
+                    return b""
+                chunk = self._payload[self._pos:] if n < 0 else self._payload[self._pos:self._pos + n]
+                self._pos += len(chunk)
+                return chunk
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        cache_dir = self.tmp / "onnx_cache"
+        small = Image.new("RGB", (200, 160), (40, 120, 200))
+
+        with patch.object(upscale, "ort", FakeOrt), \
+             patch("urllib.request.urlopen", return_value=FakeResponse(b"onnx-bytes")) as mock_url:
+            out_im, backend, eff_scale = upscale.upscale_image(
+                small,
+                scale=2.0,
+                backend="auto",
+                cache_dir=str(cache_dir),
+                allow_download=True,
+                tile_size=128,
+                tile_overlap=16,
+                sharpen=0.0,
+            )
+            self.assertEqual(backend, "onnx")
+            self.assertEqual(eff_scale, 2.0)
+            self.assertEqual(out_im.size, (400, 320))
+            self.assertEqual(mock_url.call_count, 1)
+            self.assertTrue((cache_dir / upscale.DEFAULT_MODEL_NAME).is_file())
+
+            # Second call reuses cached model without downloading again.
+            out_im2, backend2, _ = upscale.upscale_image(
+                small,
+                scale=2.0,
+                backend="onnx",
+                cache_dir=str(cache_dir),
+                allow_download=True,
+                tile_size=128,
+                tile_overlap=16,
+                sharpen=0.0,
+            )
+            self.assertEqual(backend2, "onnx")
+            self.assertEqual(out_im2.size, (400, 320))
+            self.assertEqual(mock_url.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

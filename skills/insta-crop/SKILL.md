@@ -24,6 +24,7 @@ Distinguish **cropping** from other image edits and state scope clearly to the u
 
 - **Cropping only (`insta_crop.py`)**: Extracts aspect-ratio regions within pixel rounding, writes an annotated `overview.jpg`, and keeps the original source file untouched. **It does not perform retouching, color correction, straightening/rotation, or background removal.**
 - **Color / tone enhancement (`insta-enhance`)**: If the user wants dehaze, highlight recovery, contrast, color grading, or sharpening, use the companion `insta-enhance` skill separately.
+- **Upscaling undersized crops (`insta-upscale`)**: `insta_crop.py` always exports native-resolution pixels without upscaling; if a tight crop falls below `1080px` on the short side, use the companion `insta-upscale` skill separately.
 - **Unsupported edits**: If the user asks for blemish/object retouching, horizon straightening, or background removal, state clearly that `insta_crop.py` only crops and does not perform those edits.
 
 ## Goal Configuration
@@ -112,5 +113,5 @@ Before selecting crops, establish the **target goal** from the user's prompt. If
 - Honor the requested aspect ratio to the nearest pixel — the script handles aspect ratio enforcement and bounds clamping using normalized coordinates.
 - Always report **source dimensions**, **crop dimensions**, and **platform size compliance** (flag a shortfall against the chosen target, but still export; use `1080px` short side only as a high-res social export heuristic).
 - Never claim a crop is "sharp" unless you inspected the exported crop at useful magnification; if only viewed at preview scale, omit sharpness claims or note that detail was not inspected at full scale.
-- Preserve maximum resolution from the source file; never upscale artificially.
+- Preserve maximum resolution from the source file; never upscale artificially inside `insta_crop.py` (use `insta-upscale` if an exported crop is undersized).
 - Respect EXIF orientation (handled automatically by the script).

@@ -1,7 +1,7 @@
 {
   "name": "insta-crop",
   "displayName": "Insta Crop",
-  "description": "All-in-one DSLR-to-Instagram studio: smart cropping, Lightroom auto-enhancement, 10 selective filters, 14 editorial poster designs, multi-photo composites, background motion blur, and tailored captions/hashtags.",
+  "description": "All-in-one DSLR-to-Instagram studio: smart cropping, upscaling, Lightroom auto-enhancement, 10 selective filters, 14 editorial poster designs, multi-photo composites, background motion blur, and tailored captions/hashtags.",
   "version": "1.7.0",
   "author": "praveenax",
   "repository": "https://github.com/praveenax/Insta-Crop",
